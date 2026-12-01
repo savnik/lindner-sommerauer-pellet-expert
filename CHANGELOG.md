@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- `graddage.py prognose`: a 15-day degree-day forecast from Open-Meteo (model
+  dmi_seamless: DMI HARMONIE, then ECMWF IFS) into its own CSV,
+  `pellet-installations/logbog/graddage-prognose.csv`. Sends the 10 km cell's
+  centre rounded to two decimals; refuses until the owner's yes is saved
+  (`--ja`).
+- `logbog.py silo --graddage CSV --graddage-prognose CSV`: `weather`, the store
+  level day by day at kg per degree day times observed or forecast degree
+  days, with the dates it falls below the refill level and runs empty within
+  the forecast.
+- Dashboard: measured data solid, forecasts hatched and dashed. The degree-day
+  chart continues into the forecast; the store chart shows the weather-based
+  projection as a hatched area, with the flat average dotted beside it; the
+  next-fill and store-empty tiles use the weather-based dates when there are
+  any. The `dashboard` skill fetches the forecast once the owner has said yes.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

@@ -10,6 +10,7 @@ CSV this script writes (logbog.py forbrug --graddage FILE).
   graddage.py opsæt --adresse "Vejnavn 1, 2800 By"   # once: save the 10 km cell
   graddage.py opsæt --lat 55.68 --lon 12.57           # or from coordinates, offline
   graddage.py hent [--fra YYYY-MM-DD] [--til YYYY-MM-DD]
+  graddage.py prognose [--ja]                         # 15-day forecast, see below
 
 First run: with no config, "hent" asks for the address when run in a terminal,
 or tells you to run "opsæt". From an address only the four-digit postal code
@@ -26,6 +27,16 @@ temperature, days below 17 °C only), daily, collection 10kmGridValue, DMI Clima
 Data API v2 [opendataapi.dmi.dk]. DMI's terms of use apply; cite DMI as the source.
 Values with qcStatus "none" are not yet quality controlled and may change; a
 later run replaces them.
+
+Forecast ("prognose"): DMI's open data has no forecast that long, so the daily
+mean temperature for today and the next 14 days comes from Open-Meteo
+(api.open-meteo.com, model dmi_seamless: DMI HARMONIE for about 2.5 days, then
+ECMWF IFS). It sends the centre of the saved 10 km cell, rounded to two
+decimals, nothing else. Degree days are 17 minus the daily mean, on days below
+17 °C, as DMI defines acc_heating_degree_days_17. The forecast goes in its own
+CSV (default pellet-installations/logbog/graddage-prognose.csv), never into the
+observed one. The owner says yes once (--ja), which is saved in the config as
+"forecast": true; without it the command refuses.
 """
 
 import argparse
@@ -45,6 +56,10 @@ CELL_RE = re.compile(r"10km_\d{3}_\d{2,3}")
 CONFIG = os.path.join("pellet-installations", "graddage.json")
 CSV_DEFAULT = os.path.join("pellet-installations", "logbog", "graddage.csv")
 DK = (54.4, 57.9, 7.9, 15.3)   # rough bounding box of Denmark incl. Bornholm
+FORECAST_API = "https://api.open-meteo.com/v1/forecast"
+FORECAST_MODEL = "dmi_seamless"
+FORECAST_CSV = os.path.join("pellet-installations", "logbog", "graddage-prognose.csv")
+BASE_C = 17.0
 
 
 def utm32(lat, lon):
@@ -64,6 +79,66 @@ def utm32(lat, lon):
     north = k0 * (m + n * math.tan(phi) * (A * A / 2 + (5 - t + 9 * c + 4 * c * c) * A ** 4 / 24
                                            + (61 - 58 * t + t * t + 600 * c - 330 * ep2) * A ** 6 / 720))
     return east, north
+
+
+def utm32_inverse(east, north):
+    """UTM zone 32N easting, northing (m) -> WGS84/ETRS89 latitude, longitude."""
+    a, f, k0 = 6378137.0, 1 / 298.257223563, 0.9996
+    e2 = f * (2 - f)
+    ep2 = e2 / (1 - e2)
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    m = north / k0
+    mu = m / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256))
+    phi1 = (mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu)
+            + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu)
+            + (151 * e1 ** 3 / 96) * math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * math.sin(8 * mu))
+    n1 = a / math.sqrt(1 - e2 * math.sin(phi1) ** 2)
+    t1, c1 = math.tan(phi1) ** 2, ep2 * math.cos(phi1) ** 2
+    r1 = a * (1 - e2) / (1 - e2 * math.sin(phi1) ** 2) ** 1.5
+    d = (east - 500000) / (n1 * k0)
+    lat = phi1 - (n1 * math.tan(phi1) / r1) * (d * d / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * ep2) * d ** 4 / 24
+                                              + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * d ** 6 / 720)
+    lon = (d - (1 + 2 * t1 + c1) * d ** 3 / 6
+           + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * d ** 5 / 120) / math.cos(phi1)
+    return math.degrees(lat), 9.0 + math.degrees(lon)
+
+
+def cell_centre(cell):
+    """Centre of a 10 km cell id, rounded to two decimals (about 1 km)."""
+    _, n, e = cell.split("_")
+    lat, lon = utm32_inverse((int(e) + 0.5) * 10000, (int(n) + 0.5) * 10000)
+    return round(lat, 2), round(lon, 2)
+
+
+def degree_days_of(t_mean):
+    """DMI's acc_heating_degree_days_17 for one day: 17 minus the daily mean, days below 17 only."""
+    return round(max(0.0, BASE_C - t_mean), 1)
+
+
+def fetch_forecast(lat, lon):
+    """Daily mean temperature, today and the next 14 days, from Open-Meteo. Sends lat, lon only."""
+    q = {"latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "daily": "temperature_2m_mean",
+         "timezone": "Europe/Copenhagen", "forecast_days": "16", "models": FORECAST_MODEL}
+    req = urllib.request.Request(FORECAST_API + "?" + urllib.parse.urlencode(q),
+                                 headers={"User-Agent": "pellet-expert-graddage"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.load(r)
+    days = data.get("daily", {})
+    return {dt.date.fromisoformat(d): t for d, t in zip(days.get("time", []), days.get("temperature_2m_mean", []))
+            if t is not None}
+
+
+def write_forecast_csv(path, cell, temps, fetched):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(f"# source: Open-Meteo {FORECAST_MODEL} forecast (DMI HARMONIE, then ECMWF IFS); "
+                 f"degree days = {BASE_C:g} minus the daily mean, days below {BASE_C:g} only\n")
+        fh.write(f"# cell: {cell} (centre sent, rounded to two decimals)\n")
+        fh.write(f"# fetched: {fetched}\n")
+        w = csv.writer(fh)
+        w.writerow(["date", "degree_days", "temperature_mean"])
+        for d in sorted(temps):
+            w.writerow([d.isoformat(), f"{degree_days_of(temps[d]):g}", f"{temps[d]:g}"])
 
 
 def cell_id(lat, lon):
@@ -186,7 +261,41 @@ def main(argv=None):
     h.add_argument("--fra", type=dt.date.fromisoformat, help="first day; default: day after the CSV's last")
     h.add_argument("--til", type=dt.date.fromisoformat, default=dt.date.today() - dt.timedelta(days=1))
     h.add_argument("--ud", help="CSV file (default from the config)")
+    pr = sub.add_parser("prognose", aliases=["forecast"],
+                        help="15-day degree-day forecast from Open-Meteo into its own CSV")
+    pr.add_argument("--ud", default=FORECAST_CSV, help=f"forecast CSV (default {FORECAST_CSV})")
+    pr.add_argument("--ja", "--yes", action="store_true",
+                    help="the owner has said yes to sending the cell centre to Open-Meteo; saved in the config")
     a = ap.parse_args(argv)
+
+    if a.cmd in ("prognose", "forecast"):
+        cfg = load_config(a.config)
+        if cfg is None:
+            print(f"No location configured ({a.config}). Run once: graddage.py opsæt", file=sys.stderr)
+            return 3
+        if not cfg.get("forecast"):
+            if not a.ja:
+                print("The forecast sends the centre of the 10 km cell to Open-Meteo. "
+                      "Run with --ja once the owner has said yes.", file=sys.stderr)
+                return 4
+            cfg["forecast"] = True
+            with open(a.config, "w", encoding="utf-8") as fh:
+                json.dump(cfg, fh, indent=2, ensure_ascii=False)
+                fh.write("\n")
+        lat, lon = cell_centre(cfg["cell"])
+        try:
+            temps = fetch_forecast(lat, lon)
+        except OSError as e:
+            print(f"forecast not fetched: {e}", file=sys.stderr)
+            return 5
+        temps = {d: t for d, t in temps.items() if d >= dt.date.today()}
+        if not temps:
+            print("Open-Meteo returned no days", file=sys.stderr)
+            return 5
+        fetched = dt.datetime.now().isoformat(timespec="minutes")
+        write_forecast_csv(a.ud, cfg["cell"], temps, fetched)
+        print(f"{len(temps)} forecast days ({min(temps)} to {max(temps)}) for {cfg['cell']} into {a.ud}")
+        return 0
 
     if a.cmd in ("opsæt", "setup"):
         try:

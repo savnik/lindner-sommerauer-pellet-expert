@@ -48,6 +48,9 @@ creates it and saves its link in
 `pellet-installations/logbog/<label>.dashboard.json`, and every later run
 updates that same Artifact. The page has figures only: no notes, no address,
 no position. Without the Artifact tool it opens as a local file instead.
+With degree days set up, it can also use a 15-day weather forecast
+(Open-Meteo, after your yes) to date the next fill by the weather; measured
+data is drawn solid and forecasts hatched.
 
 ## Install
 

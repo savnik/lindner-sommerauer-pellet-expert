@@ -650,6 +650,79 @@ def degree_days_between(dd, t0, t1):
     return total, prelim
 
 
+def read_degree_day_forecast(path):
+    """Local forecast CSV written by graddage.py prognose: ({date: degree days}, meta)."""
+    import csv
+    out, meta = {}, {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.startswith("#"):
+                break
+            k, _, v = line[1:].strip().partition(":")
+            meta[k.strip()] = v.strip()
+    with open(path, encoding="utf-8") as fh:
+        for r in csv.DictReader(l for l in fh if not l.startswith("#")):
+            out[dt.date.fromisoformat(r["date"])] = float(r["degree_days"])
+    return out, meta
+
+
+def weather_projection(pts, sack, t_last, l_last, under, dd, fc, fc_meta, today):
+    """Store level from the last reading, day by day: kg per degree day (the
+    least-squares slope through the readings with observed degree days) times
+    each day's degree days, observed where DMI has the day, else forecast."""
+    iso = lambda t: t.isoformat(timespec="minutes")
+    xy = []
+    for p in pts:
+        if p["kg"] is None:
+            continue
+        g = degree_days_between(dd, pts[0]["t"], p["t"])[0]
+        if g is not None:
+            xy.append((g, p["kg"]))
+    k, _ = slope([x for x, _ in xy], [y for _, y in xy])
+    out = {"kg_per_degree_day": h(k), "n_points": len(xy),
+           "forecast_source": fc_meta.get("source"), "forecast_fetched": fc_meta.get("fetched"),
+           "forecast_first_day": str(min(fc)) if fc else None,
+           "forecast_last_day": str(max(fc)) if fc else None}
+    if k is None or k <= 0:
+        out["verdict"] = (f"no kg per degree day yet: needs at least {MIN_N} level readings "
+                          "with observed degree days")
+        return out
+    fetched = fc_meta.get("fetched", "")[:10]
+    out["forecast_stale"] = bool(fetched) and dt.date.fromisoformat(fetched) < today - dt.timedelta(days=1)
+    t, lvl = t_last, l_last
+    series = [{"t": iso(t), "sacks": h(lvl), "basis": "reading"}]
+    hit = {"below": iso(t_last) if l_last <= under else None, "empty": None}
+    while lvl > 0:
+        d = t.date()
+        if d in dd:
+            g, basis = dd[d][0], "observed"
+        elif d in fc:
+            g, basis = fc[d], "forecast"
+        else:
+            break
+        end = dt.datetime.combine(d + dt.timedelta(days=1), dt.time())
+        frac = (end - t).total_seconds() / 86400
+        new = lvl - k * g * frac / sack
+        for key, target in (("below", under), ("empty", 0.0)):
+            if hit[key] is None and lvl > target >= new:
+                hit[key] = iso(t + (end - t) * ((lvl - target) / (lvl - new)))
+        if new <= 0:
+            series.append({"t": hit["empty"], "sacks": 0.0, "basis": basis})
+            break
+        t, lvl = end, new
+        series.append({"t": iso(t), "sacks": h(lvl), "basis": basis})
+    out.update({"below_threshold_at": hit["below"], "empty_at": hit["empty"], "series": series,
+                "horizon_end": series[-1]["t"]})
+    if hit["below"] is None:
+        out["verdict"] = "the store stays above the refill level to the end of the forecast"
+    out["note"] = ("kg per degree day from the owner's own readings times the degree days of each day "
+                   "(DMI where the day is observed, else the forecast); each day spread evenly over its "
+                   "hours. Approximate: levels are estimated on the sack scale, a forecast grows less "
+                   "certain after a few days, and hot water and other use that does not follow the "
+                   "weather is folded in at the rate of the readings.")
+    return out
+
+
 def series_steps(pts):
     """Rates between consecutive points that both have kg: constant over the step."""
     kp = [p for p in pts if p["kg"] is not None]
@@ -914,6 +987,10 @@ def cmd_silo(lb, args):
     if args.ics:
         warn_day = dt.datetime.fromisoformat(out["below_threshold_at"]).date()
         out["reminder"] = write_reminder(args.ics, warn_day - dt.timedelta(days=1), warn_day, args.under)
+    if getattr(args, "graddage", None) and getattr(args, "graddage_prognose", None):
+        fc, fc_meta = read_degree_day_forecast(args.graddage_prognose)
+        out["weather"] = weather_projection(pts, sack, t_last, l_last, args.under,
+                                            read_degree_days(args.graddage), fc, fc_meta, lb.today)
     out["note"] = ("straight line from the last level reading at the average rate of the window; "
                    "approximate: levels are estimated on the sack scale, and the rate moves with the "
                    "weather. Inference from the owner's own rows.")
@@ -1235,6 +1312,13 @@ def render(command, res, problems):
         for k in ("last_level", "below_threshold_at", "empty_at", "days_left", "stock", "verdict", "note"):
             if k in res:
                 out.append(f"- {k}: {res[k]}")
+        if res.get("weather"):
+            w = res["weather"]
+            out.append("\n### With the degree-day forecast\n")
+            for k in ("kg_per_degree_day", "n_points", "below_threshold_at", "empty_at", "horizon_end",
+                      "forecast_source", "forecast_fetched", "forecast_stale", "verdict", "note"):
+                if k in w:
+                    out.append(f"- {k}: {w[k]}")
     elif command == "status":
         out.append(f"## Service status on {res['today']}\n")
         out.append(md_table(res["tasks"], ["state", "id", "task", "interval", "last_done", "due_date",
@@ -1295,6 +1379,12 @@ def main(argv=None):
                             help="also: how long this many kg last at the window's rate, from today")
             sp.add_argument("--ics", metavar="FILE",
                             help="also write a calendar reminder (.ics) for the day before; local file only")
+        if name == "silo":
+            sp.add_argument("--graddage", metavar="CSV",
+                            help="local degree-day CSV from graddage.py hent (read only)")
+            sp.add_argument("--graddage-prognose", dest="graddage_prognose", metavar="CSV",
+                            help="local forecast CSV from graddage.py prognose (read only); with "
+                                 "--graddage adds a weather-based projection")
         if name == "fejl":
             sp.add_argument("--maaneder", "--months", dest="months", type=float, default=12)
         if name == "forbrug":

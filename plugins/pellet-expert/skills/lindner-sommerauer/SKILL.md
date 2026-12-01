@@ -16,7 +16,8 @@ description: "Expert on Lindner & Sommerauer (also written Lindner-Sommerauer, L
    separate `feedback` skill, which posts a public GitHub issue about the
    plugin itself, only after showing the exact text and getting a yes, and
    never with installation-record contents or identifiers. The others are the
-   `logbog` skill's degree days (a postal code and a 10 km grid-square id) and
+   `logbog` skill's degree days (a postal code and a 10 km grid-square id; for
+   the forecast, the square's centre to Open-Meteo) and
    the `dashboard` skill (a page of logbook figures, to the owner's own
    private claude.ai Artifact), each only when the owner asks.
 2. **Do not collect identifiers.** Never ask for a name, address, phone

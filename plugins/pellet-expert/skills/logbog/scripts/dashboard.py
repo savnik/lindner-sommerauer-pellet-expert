@@ -26,7 +26,8 @@ import logbog  # noqa: E402
 
 TEMPLATE = os.path.join(HERE, "..", "templates", "dashboard.html")
 NAMES = ["kpis", "silo_forecast", "silo_levels", "kg_steps", "burner_steps", "fits",
-         "service_status", "fault_frequency", "fault_timeline", "degree_days"]
+         "service_status", "fault_frequency", "fault_timeline", "degree_days",
+         "degree_days_forecast", "silo_weather", "silo_weather_series"]
 
 
 class LogbookError(Exception):
@@ -47,11 +48,12 @@ def pick(d, keys):
     return {k: d.get(k) for k in keys}
 
 
-def collect(logbook, graddage=None, today=None):
+def collect(logbook, graddage=None, today=None, forecast_csv=None):
     """Return (rows per section, source lines). Fields are copied, never computed."""
     gd = ["--graddage", graddage] if graddage and os.path.exists(graddage) else []
     forbrug = _run("forbrug", logbook, "--per", "interval", *gd, today=today)
-    silo = _run("silo", logbook, today=today)
+    fc = ["--graddage-prognose", forecast_csv] if gd and forecast_csv and os.path.exists(forecast_csv) else []
+    silo = _run("silo", logbook, *gd, *fc, today=today)
     status = _run("status", logbook, today=today)
     prognose = _run("prognose", logbook, today=today)
     fejl = _run("fejl", logbook, today=today)
@@ -93,7 +95,16 @@ def collect(logbook, graddage=None, today=None):
         "fault_timeline": [pick(f, ("date", "fcode", "name")) for f in fejl.get("timeline") or []],
         "fault_frequency": [pick(f, ("fcode", "name", "count", "last")) for f in fejl.get("frequency") or []],
         "degree_days": [],
+        "degree_days_forecast": [],
+        "silo_weather": [],
+        "silo_weather_series": [],
     }
+    w = silo.get("weather")
+    if w:
+        d["silo_weather"] = [pick(w, ("kg_per_degree_day", "n_points", "below_threshold_at", "empty_at",
+                                      "horizon_end", "forecast_source", "forecast_fetched", "forecast_stale",
+                                      "forecast_first_day", "forecast_last_day", "verdict"))]
+        d["silo_weather_series"] = [pick(p, ("t", "sacks", "basis")) for p in w.get("series") or []]
     src = ["logbog.py forbrug, silo, status, prognose, fejl (pellet-expert)"]
     if gd:
         with open(graddage, encoding="utf-8") as fh:
@@ -101,6 +112,11 @@ def collect(logbook, graddage=None, today=None):
                 d["degree_days"].append({"date": row["date"], "degree_days": float(row["degree_days"]),
                                          "preliminary": row.get("qc_status") == "none"})
         src.append("DMI Climate Data API, acc_heating_degree_days_17 (graddage.py)")
+    if fc:
+        with open(forecast_csv, encoding="utf-8") as fh:
+            for row in csv.DictReader(l for l in fh if not l.startswith("#")):
+                d["degree_days_forecast"].append({"date": row["date"], "degree_days": float(row["degree_days"])})
+        src.append("graddageprognose: Open-Meteo dmi_seamless (graddage.py prognose)")
     return d, src
 
 
@@ -116,12 +132,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="dashboard.py", description=__doc__.split("\n\n")[0])
     ap.add_argument("logbook")
     ap.add_argument("--graddage", metavar="CSV", help="local degree-day file from graddage.py hent")
+    ap.add_argument("--graddage-prognose", dest="prognose", metavar="CSV",
+                    help="local forecast CSV from graddage.py prognose; with --graddage adds the weather-based forecast")
     ap.add_argument("--today", help="YYYY-MM-DD; default is the system date")
     ap.add_argument("--out", metavar="FILE", help="HTML file to write (default dashboard.html)")
     ap.add_argument("--json", action="store_true", help="print the rows instead of writing HTML")
     a = ap.parse_args(argv)
     try:
-        data, src = collect(a.logbook, a.graddage, a.today)
+        data, src = collect(a.logbook, a.graddage, a.today, a.prognose)
     except LogbookError as e:
         sys.stdout.write(str(e))
         return 1
