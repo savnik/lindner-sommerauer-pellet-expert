@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the refill level and the expected refill date, figures only (no notes, no
   address, no position), light and dark theme, Danish text. `--json` prints
   the rows instead. Exit code 1 on logbook errors.
+- The `dashboard` skill fetches missing degree days (`graddage.py hent`)
+  before building, once degree days are set up; the page adds kg per degree
+  day as steps.
 
 ### Changed
 

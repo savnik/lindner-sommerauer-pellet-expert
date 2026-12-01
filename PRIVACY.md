@@ -30,7 +30,8 @@ Each fetch sends the square's id and a date range to DMI, nothing else: no
 logbook content, no address, no account. OpenStreetMap and DMI can see the
 request and the internet address it comes from, as with any website. The
 values are saved in a local CSV. To stop, delete the two files; nothing is
-fetched without them.
+fetched without them. Once set up, the `dashboard` skill fetches the
+missing days each time you invoke it, sending the same square id and dates.
 
 Dashboard. The `dashboard` skill, when you invoke it, builds a page from the
 logbook script's figures (`skills/logbog/scripts/dashboard.py`) and publishes

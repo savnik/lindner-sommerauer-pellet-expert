@@ -110,11 +110,18 @@ footer strong{color:var(--fg)}
   </section>
 </div>
 
+<div class="grid2">
+<section class="card">
+  <h2>kg pr. graddag <span class="pill approx">omtrentligt</span></h2>
+  <p class="note">Pillemængde pr. graddag mellem to aflæsninger, vist som trin. Tager vejret ud af forbruget. Brændselsforbrug, ikke virkningsgrad. Trin uden graddage mangler dage i filen.</p>
+  <div id="kgdd"></div>
+</section>
 <section class="card">
   <h2>Graddage pr. døgn</h2>
   <p class="note">DMI, acc_heating_degree_days_17. Lysere: foreløbige værdier, endnu ikke kvalitetskontrolleret af DMI.</p>
   <div id="dd"></div>
 </section>
+</div>
 
 <section class="card">
     <h2>Vedligehold</h2>
@@ -243,6 +250,7 @@ function drawCharts(){
 steps("kgday", D.kg_steps, "kg_per_day", "var(--pellet)", "kg_per_day");
 steps("bhday", D.burner_steps, "burner_hours_per_day", "var(--burn)", "burner_hours_per_day");
 steps("kgbh", D.kg_steps, "kg_per_burner_hour", "var(--fuel)", "kg_per_burner_hour");
+steps("kgdd", D.kg_steps, "kg_per_degree_day", "var(--pellet)", "kg_per_degree_day");
 steps("bhdd", D.burner_steps, "burner_hours_per_degree_day", "var(--burn)", "burner_hours_per_degree_day",
   "Prikket linje: trin med dage, DMI endnu ikke har kvalitetskontrolleret.");
 
@@ -256,10 +264,9 @@ steps("bhdd", D.burner_steps, "burner_hours_per_degree_day", "var(--burn)", "bur
       s += `<rect x="${a+1}" y="${y}" width="${Math.max(b-a-2,1)}" height="${Y(0)-y}" fill="var(--weather)" fill-opacity="${o.preliminary ? .3 : .75}"/>`;
       s += `<text x="${(a+b)/2}" y="${y-5}" text-anchor="middle" style="fill:var(--fg)">${n(o.degree_days)}</text>`;
     });
-    const last = r[r.length-1].date;
-    s += `<text x="${X(T(last) + DAY) + 6}" y="${Y(0)-8}">ingen data efter ${dShort(last)}</text>`;
     return s;
   }});
+  document.getElementById("dd").insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:6px">Data til og med ${dDate(r[r.length-1].date)}.</p>`);
 })();
 
 /* ---------- silo ---------- */

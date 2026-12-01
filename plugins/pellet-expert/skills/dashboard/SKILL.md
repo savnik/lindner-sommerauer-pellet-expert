@@ -25,6 +25,8 @@ Artifact. Running the command is the owner's request to do that.
   `dashboard.py` builds it that way. Never add anything to the page by hand.
 - The Artifact stays private. Never share it, change who can see it or pin it
   unless the owner asks.
+- Degree days (step 2) go from DMI to the local CSV, not the other way: the
+  fetch sends the grid-square id and dates, nothing from the logbook.
 - The first time, before publishing, say in one or two lines what is uploaded
   and where (as above). After that, do not repeat it.
 
@@ -42,9 +44,25 @@ Artifact. Running the command is the owner's request to do that.
    ```
 
    Add `--graddage pellet-installations/logbog/graddage.csv` when that file
-   exists. Do not fetch new degree days here. That is `graddage.py hent`,
-   which needs its own yes. (If `CLAUDE_PLUGIN_ROOT` is not set, the script
-   is `scripts/dashboard.py` in the `logbog` skill's directory.)
+   exists. (If `CLAUDE_PLUGIN_ROOT` is not set, the scripts are in the
+   `logbog` skill's `scripts/` directory.)
+
+   **Degree days first.** When `pellet-installations/graddage.json` exists
+   (the owner has set up degree days once, with consent), fetch the missing
+   days before building, without asking:
+
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/logbog/scripts/graddage.py" hent
+   ```
+
+   Running the dashboard command is the owner's request for this fetch. It
+   sends only the 10 km grid-square id and a date range to DMI, as at setup.
+   Say in one line how many days were fetched. If the fetch fails (no
+   network, DMI down), build the page anyway and say which days are missing.
+   When `graddage.json` does not exist, do not set it up here: that needs the
+   address and its own yes, through the `logbog` skill. Mention once that
+   degree days can be set up there. Today is never fetched; DMI's value for a
+   day is complete only the day after, so the newest step usually has none.
 
    Exit code 1 means the logbook has errors. Show them, offer correcting rows
    as the `logbog` skill does, and stop. Publish nothing.

@@ -275,6 +275,9 @@ Data API (`acc_heating_degree_days_17`: 17 °C minus the daily mean, days below
   not repeat it back. A large rural postal area can land in a neighbouring
   square; coordinates (`--lat --lon`, converted offline) give the exact one.
   Run in a terminal without a config, `hent` asks for the address itself.
+- The `dashboard` skill runs `graddage.py hent` itself before building the
+  page, without asking, once `graddage.json` exists: running that command is
+  the owner's request. Setup (`opsæt`) is never run from there.
 - Then `graddage.py hent` fetches up to yesterday (today is not complete),
   continuing from the first day DMI had not yet quality controlled.
 - `logbog.py forbrug ... --graddage pellet-installations/logbog/graddage.csv`
