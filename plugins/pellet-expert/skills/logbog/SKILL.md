@@ -23,7 +23,8 @@ These are the rules of the `lindner-sommerauer` skill, unchanged.
    never with logbook or installation-record contents or identifiers. The
    other is `scripts/graddage.py` (Degree days, below), which sends a postal
    code once to OpenStreetMap and then one 10 km grid-square id and a date
-   range to DMI, only on the owner's yes. The address an owner gives for it is
+   range to DMI, only on the owner's yes; its forecast sends the square's centre
+   to Open-Meteo, also only on a yes. The address an owner gives for it is
    the one exception to rule 2: use it only for that, pass it to the script,
    and never store or repeat it.
    The third is the separate `dashboard` skill: when the owner asks for the
@@ -275,6 +276,20 @@ Data API (`acc_heating_degree_days_17`: 17 °C minus the daily mean, days below
   not repeat it back. A large rural postal area can land in a neighbouring
   square; coordinates (`--lat --lon`, converted offline) give the exact one.
   Run in a terminal without a config, `hent` asks for the address itself.
+- `graddage.py prognose` writes a 15-day degree-day forecast to
+  `pellet-installations/logbog/graddage-prognose.csv`, from Open-Meteo (model
+  dmi_seamless: DMI HARMONIE for about 2.5 days, then ECMWF IFS; DMI's own open
+  data has no forecast that long). It sends the 10 km cell's centre, rounded
+  to two decimals. It runs only after the owner's yes (`--ja`, saved as
+  `"forecast": true` in `graddage.json`). The forecast is never written into
+  the observed CSV and never counts as a measurement.
+- `logbog.py silo --graddage CSV --graddage-prognose CSV` adds `weather`: the
+  store level from the last reading, day by day, at kg per degree day (the
+  least-squares slope through the readings with observed degree days, n ≥ 3)
+  times each day's degree days, observed where DMI has the day, else forecast.
+  It gives `below_threshold_at` and `empty_at` within the forecast, or none
+  when the store lasts past it. Quote it as approximate, with the slope's n,
+  beside the flat-average dates, and say when `forecast_stale` is true.
 - The `dashboard` skill runs `graddage.py hent` itself before building the
   page, without asking, once `graddage.json` exists: running that command is
   the owner's request. Setup (`opsæt`) is never run from there.

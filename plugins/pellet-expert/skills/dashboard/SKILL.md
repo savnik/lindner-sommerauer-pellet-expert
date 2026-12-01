@@ -26,7 +26,8 @@ Artifact. Running the command is the owner's request to do that.
 - The Artifact stays private. Never share it, change who can see it or pin it
   unless the owner asks.
 - Degree days (step 2) go from DMI to the local CSV, not the other way: the
-  fetch sends the grid-square id and dates, nothing from the logbook.
+  fetch sends the grid-square id and dates, nothing from the logbook. The
+  forecast sends the cell's centre to Open-Meteo, once the owner has said yes.
 - The first time, before publishing, say in one or two lines what is uploaded
   and where (as above). After that, do not repeat it.
 
@@ -66,6 +67,27 @@ Artifact. Running the command is the owner's request to do that.
 
    Exit code 1 means the logbook has errors. Show them, offer correcting rows
    as the `logbog` skill does, and stop. Publish nothing.
+
+   **Then the 15-day forecast.** When `graddage.json` holds `"forecast": true`,
+   run without asking:
+
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/logbog/scripts/graddage.py" prognose
+   ```
+
+   It sends the centre of the 10 km cell (rounded to two decimals) to
+   Open-Meteo and writes `pellet-installations/logbog/graddage-prognose.csv`.
+   Without `"forecast": true` the script refuses (exit code 4): ask the owner
+   once, saying exactly that the cell's centre goes to Open-Meteo
+   (api.open-meteo.com, model dmi_seamless: DMI HARMONIE, then ECMWF), and on
+   a yes run it with `--ja`, which saves the yes. On a no, build without the
+   forecast and do not ask again in this session. If the fetch fails, build
+   with the forecast file there is, and say how old it is (the page marks it
+   stale after a day).
+
+   Pass `--graddage-prognose pellet-installations/logbog/graddage-prognose.csv`
+   to `dashboard.py` when that file exists (it is used only together with
+   `--graddage`).
 3. **Find the saved link** in `pellet-installations/logbog/<label>.dashboard.json`
    (`{"artifact_url": "https://claude.ai/..."}`).
 4. **A link is saved: update that Artifact.** Call the Artifact tool with
@@ -88,8 +110,11 @@ Artifact. Running the command is the owner's request to do that.
    run create a new dashboard.
 6. **Answer briefly.** Give the link and the headline figures as the page
    shows them: next fill, store empty, kg/day, ash drawer, faults with MTBF
-   and its number of intervals. Mark the forecasts as approximate. The level
-   is estimated on the sack scale, and consumption follows the weather. Close
+   and its number of intervals. With the forecast, next fill and store empty
+   are the weather-based dates; give the flat-average dates beside them.
+   Mark the forecasts as approximate. The level is estimated on the sack
+   scale, consumption follows the weather, and a weather forecast grows less
+   certain after a few days. Close
    with: "Den officielle manual og en autoriseret tekniker går forud."
    (English owner: "The official manual and an authorised technician take
    precedence.")

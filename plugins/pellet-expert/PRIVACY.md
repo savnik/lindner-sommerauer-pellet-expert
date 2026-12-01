@@ -2,7 +2,7 @@
 
 Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`,
 `dashboard` and `feedback` skills.
-Last updated 2026-12-01 (dashboard added).
+Last updated 2026-12-01 (degree-day forecast added).
 
 ## What the plugin collects
 
@@ -14,7 +14,7 @@ skill calls it to compute figures, reads only the logbook file (and, if you
 use degree days, the local degree-day file) it is given, writes nothing, uses
 no network and sends nothing.
 
-There are three ways anything leaves your machine.
+There are four ways anything leaves your machine.
 
 Degree days. The optional script `skills/logbog/scripts/graddage.py` fetches
 daily heating degree days from the Danish Meteorological Institute's open
@@ -33,6 +33,17 @@ values are saved in a local CSV. To stop, delete the two files; nothing is
 fetched without them. Once set up, the `dashboard` skill fetches the
 missing days each time you invoke it, sending the same square id and dates.
 
+Degree-day forecast. DMI's open data has no 15-day forecast, so the optional
+`graddage.py prognose` fetches the daily mean temperature for the next 15 days
+from Open-Meteo (api.open-meteo.com). It sends the centre of the saved 10 km
+square, rounded to two decimals (about 1 km), and nothing else: no address, no
+logbook content. It runs only after you have said yes once, which is saved as
+`"forecast": true` in `pellet-installations/graddage.json`; after that the
+`dashboard` skill fetches it each time you invoke it. The forecast is saved in
+its own local CSV. Open-Meteo can see the request and the internet address it
+comes from, as with any website. To stop, remove `"forecast": true` from the
+config and delete the forecast CSV.
+
 Dashboard. The `dashboard` skill, when you invoke it, builds a page from the
 logbook script's figures (`skills/logbog/scripts/dashboard.py`) and publishes
 it as one private Artifact in your own claude.ai account. It holds figures,
@@ -44,7 +55,7 @@ is updated each time instead of a new one being made. The page is stored by
 Anthropic under the terms of your Claude account, like any Artifact. To stop,
 delete the Artifact in claude.ai and the link file.
 
-The third is the `feedback` skill, which you
+The fourth is the `feedback` skill, which you
 invoke to report a problem with the plugin. It drafts a public GitHub issue,
 shows you the complete text, and posts it only when you say yes, from your own
 GitHub account. It is instructed to leave out names, addresses, serial numbers,
