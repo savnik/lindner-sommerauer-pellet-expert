@@ -1,8 +1,8 @@
 # Privacy policy
 
-Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`
-and `feedback` skills.
-Last updated 2026-11-15 (logbook skill added).
+Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`,
+`dashboard` and `feedback` skills.
+Last updated 2026-12-01 (dashboard added).
 
 ## What the plugin collects
 
@@ -10,10 +10,41 @@ Nothing on its own. The plugin contains no code that runs by itself, no hooks,
 no analytics and no telemetry. It consists of instructions and reference text
 that Claude reads locally, and one small local script
 (`skills/logbog/scripts/logbog.py`). The script runs only when the logbook
-skill calls it to compute figures, reads only the logbook file it is given,
-writes nothing, uses no network and sends nothing.
+skill calls it to compute figures, reads only the logbook file (and, if you
+use degree days, the local degree-day file) it is given, writes nothing, uses
+no network and sends nothing.
 
-The one way anything leaves your machine is the `feedback` skill, which you
+There are three ways anything leaves your machine.
+
+Degree days. The optional script `skills/logbog/scripts/graddage.py` fetches
+daily heating degree days from the Danish Meteorological Institute's open
+Climate Data API (opendataapi.dmi.dk), and only when you run it or say yes to
+it being run. The first time, you give your address once. The script finds the
+four-digit postal code in it on your machine and sends only that postal code
+(with the country) to OpenStreetMap's Nominatim service to get the centre of
+the postal area. The street, house number and town are not sent. The centre
+is turned into the id of the 10 km × 10 km DMI grid square it lies in, and
+only that id is saved, in `pellet-installations/graddage.json`; the address is
+not stored. You can give coordinates instead, which are converted offline.
+Each fetch sends the square's id and a date range to DMI, nothing else: no
+logbook content, no address, no account. OpenStreetMap and DMI can see the
+request and the internet address it comes from, as with any website. The
+values are saved in a local CSV. To stop, delete the two files; nothing is
+fetched without them. Once set up, the `dashboard` skill fetches the
+missing days each time you invoke it, sending the same square id and dates.
+
+Dashboard. The `dashboard` skill, when you invoke it, builds a page from the
+logbook script's figures (`skills/logbog/scripts/dashboard.py`) and publishes
+it as one private Artifact in your own claude.ai account. It holds figures,
+dates, the service plan's task names and fault codes; it holds no notes from
+the logbook, no installation record, no address, no grid-square id and no file
+paths. The Artifact is private unless you share it. Its link is saved locally
+in `pellet-installations/logbog/<label>.dashboard.json`, so the same Artifact
+is updated each time instead of a new one being made. The page is stored by
+Anthropic under the terms of your Claude account, like any Artifact. To stop,
+delete the Artifact in claude.ai and the link file.
+
+The third is the `feedback` skill, which you
 invoke to report a problem with the plugin. It drafts a public GitHub issue,
 shows you the complete text, and posts it only when you say yes, from your own
 GitHub account. It is instructed to leave out names, addresses, serial numbers,

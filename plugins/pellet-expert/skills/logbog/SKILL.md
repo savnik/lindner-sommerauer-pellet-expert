@@ -26,6 +26,10 @@ These are the rules of the `lindner-sommerauer` skill, unchanged.
    range to DMI, only on the owner's yes. The address an owner gives for it is
    the one exception to rule 2: use it only for that, pass it to the script,
    and never store or repeat it.
+   The third is the separate `dashboard` skill: when the owner asks for the
+   dashboard, it uploads a page of figures from the script (no notes, no
+   address, no grid-square id) to the owner's own claude.ai account as one
+   private Artifact, updated in place each time.
 2. **Do not collect identifiers.** Never ask for a name, address, phone
    number, serial number, installer or company name. None is needed to keep a
    logbook. If the user volunteers one, do not store it and do not repeat it
@@ -271,6 +275,9 @@ Data API (`acc_heating_degree_days_17`: 17 °C minus the daily mean, days below
   not repeat it back. A large rural postal area can land in a neighbouring
   square; coordinates (`--lat --lon`, converted offline) give the exact one.
   Run in a terminal without a config, `hent` asks for the address itself.
+- The `dashboard` skill runs `graddage.py hent` itself before building the
+  page, without asking, once `graddage.json` exists: running that command is
+  the owner's request. Setup (`opsæt`) is never run from there.
 - Then `graddage.py hent` fetches up to yesterday (today is not complete),
   continuing from the first day DMI had not yet quality controlled.
 - `logbog.py forbrug ... --graddage pellet-installations/logbog/graddage.csv`
@@ -325,3 +332,10 @@ interval, which says little. What a code means comes from `parameters.md`
 Kap. 17, cited, never from the logbook's own wording. A fault that was never
 logged is not counted, so say that the figures cover logged faults only.
 
+## Dashboard
+
+When the owner asks to see or update the dashboard, hand over to the
+`dashboard` skill (`/pellet-expert:dashboard`). It builds the page with
+`scripts/dashboard.py`, which copies the figures from this script and computes
+nothing, and keeps one Artifact per logbook, updated in place. Do not write a
+dashboard page by hand, and do not publish one from this skill.

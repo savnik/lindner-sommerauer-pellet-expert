@@ -48,6 +48,18 @@ model; a forecast from your own history may shorten an interval from the
 manual, never lengthen it. Same rules as the record: written only on a yes, no
 names, stays on your machine.
 
+## Dashboard
+
+Type `/pellet-expert:dashboard` to see the logbook as one page: next fill,
+when the store runs empty, kg per day, the ash drawer, faults, the store level
+since the last fill, rates between readings as steps, the service plan. The
+page is built by a local script from the logbook script's own figures. It is
+published as one private Artifact in your own claude.ai account. The first run
+creates it and saves its link in
+`pellet-installations/logbog/<label>.dashboard.json`, and every later run
+updates that same Artifact. The page has figures only: no notes, no address,
+no position. Without the Artifact tool it opens as a local file instead.
+
 ## Status: beta
 
 Version 0.1.0 is the first public release and an early beta. The references cover the SL-P 8/12/15/25

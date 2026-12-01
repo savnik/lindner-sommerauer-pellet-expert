@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- `dashboard` skill (`/pellet-expert:dashboard`): rebuilds the logbook
+  dashboard and shows it as one private claude.ai Artifact per logbook. The
+  first run creates it and saves its link in
+  `pellet-installations/logbog/<label>.dashboard.json`; every later run
+  updates that same Artifact in place. Without the Artifact tool the page
+  opens as a local file.
+- `scripts/dashboard.py`: builds the page (`templates/dashboard.html`) from
+  `logbog.py forbrug`, `silo`, `status`, `prognose` and `fejl`, copying fields
+  and computing nothing. Readings at their own time on a linear date axis,
+  rates as steps over their period, the store level since the last fill with
+  the refill level and the expected refill date, figures only (no notes, no
+  address, no position), light and dark theme, Danish text. `--json` prints
+  the rows instead. Exit code 1 on logbook errors.
+- The `dashboard` skill fetches missing degree days (`graddage.py hent`)
+  before building, once degree days are set up; the page adds kg per degree
+  day as steps.
+
+### Changed
+
+- Privacy policy and the skills' data-handling rules name the dashboard as
+  the third way anything leaves the machine, only on the owner's request.
+
 ## [0.3.5] - 2026-11-22
 
 ### Added
