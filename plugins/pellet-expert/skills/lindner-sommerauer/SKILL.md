@@ -15,7 +15,10 @@ description: "Expert on Lindner & Sommerauer (also written Lindner-Sommerauer, L
    about their home or heating system. The one exception in the plugin is the
    separate `feedback` skill, which posts a public GitHub issue about the
    plugin itself, only after showing the exact text and getting a yes, and
-   never with installation-record contents or identifiers.
+   never with installation-record contents or identifiers. The others are the
+   `logbog` skill's degree days (a postal code and a 10 km grid-square id) and
+   the `dashboard` skill (a page of logbook figures, to the owner's own
+   private claude.ai Artifact), each only when the owner asks.
 2. **Do not collect identifiers.** Never ask for a name, address, phone
    number, serial number, installer or company name. None is needed to answer
    a heating question. If the user volunteers one, do not store it and do not

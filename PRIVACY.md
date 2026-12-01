@@ -1,8 +1,8 @@
 # Privacy policy
 
-Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`
-and `feedback` skills.
-Last updated 2026-11-21 (degree days from DMI added).
+Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`,
+`dashboard` and `feedback` skills.
+Last updated 2026-12-01 (dashboard added).
 
 ## What the plugin collects
 
@@ -14,7 +14,7 @@ skill calls it to compute figures, reads only the logbook file (and, if you
 use degree days, the local degree-day file) it is given, writes nothing, uses
 no network and sends nothing.
 
-There are two ways anything leaves your machine.
+There are three ways anything leaves your machine.
 
 Degree days. The optional script `skills/logbog/scripts/graddage.py` fetches
 daily heating degree days from the Danish Meteorological Institute's open
@@ -32,7 +32,18 @@ request and the internet address it comes from, as with any website. The
 values are saved in a local CSV. To stop, delete the two files; nothing is
 fetched without them.
 
-The other is the `feedback` skill, which you
+Dashboard. The `dashboard` skill, when you invoke it, builds a page from the
+logbook script's figures (`skills/logbog/scripts/dashboard.py`) and publishes
+it as one private Artifact in your own claude.ai account. It holds figures,
+dates, the service plan's task names and fault codes; it holds no notes from
+the logbook, no installation record, no address, no grid-square id and no file
+paths. The Artifact is private unless you share it. Its link is saved locally
+in `pellet-installations/logbog/<label>.dashboard.json`, so the same Artifact
+is updated each time instead of a new one being made. The page is stored by
+Anthropic under the terms of your Claude account, like any Artifact. To stop,
+delete the Artifact in claude.ai and the link file.
+
+The third is the `feedback` skill, which you
 invoke to report a problem with the plugin. It drafts a public GitHub issue,
 shows you the complete text, and posts it only when you say yes, from your own
 GitHub account. It is instructed to leave out names, addresses, serial numbers,

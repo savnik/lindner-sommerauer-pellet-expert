@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pillefyr-dashboard</title>
+<style>
+/* Layout: nøgletal øverst, silo som hovedgraf, rategrafer i to kolonner, vedligehold og fejl nederst. */
+:root{
+  --bg:#f5f6f3; --surface:#ffffff; --fg:#1d211c; --muted:#5f665c; --line:#d9ddd4;
+  --pellet:#a8641f; --burn:#0f766e; --fuel:#6d4fc2; --weather:#3b6fb0;
+  --warn:#c62828; --ok:#2e7d32; --amber:#b26a00;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141613; --surface:#1d201b; --fg:#e7eae3; --muted:#9aa294; --line:#353a31;
+  --pellet:#e0a25e; --burn:#3fc1b0; --fuel:#a993f0; --weather:#7fa8e0;
+  --warn:#ff6b6b; --ok:#6fcf72; --amber:#f0b04a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141613; --surface:#1d201b; --fg:#e7eae3; --muted:#9aa294; --line:#353a31;
+  --pellet:#e0a25e; --burn:#3fc1b0; --fuel:#a993f0; --weather:#7fa8e0;
+  --warn:#ff6b6b; --ok:#6fcf72; --amber:#f0b04a; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--font);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 40px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px}
+.theme{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.theme button{font:inherit;font-size:12px;background:var(--surface);color:var(--muted);border:0;padding:5px 10px;cursor:pointer}
+.theme button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.theme button:focus-visible{outline:2px solid var(--pellet);outline-offset:-2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile .l{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tile .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.tile .s{font-size:12.5px;color:var(--muted)}
+.tile.key{border-color:var(--pellet)}
+.tile.key .v{color:var(--pellet)}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:4px;vertical-align:2px}
+.approx{color:var(--amber)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.card h2{font-size:15px;margin:0 0 3px}
+.note{color:var(--muted);font-size:12.5px;margin:0 0 8px;max-width:75ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--muted);font:11px var(--font);font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:12px}
+.st{font-weight:600;white-space:nowrap}
+.st.overdue{color:var(--warn)} .st.ok{color:var(--ok)} .st.norec,.st.noint{color:var(--muted)}
+footer{color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:14px}
+footer strong{color:var(--fg)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Pillefyr-dashboard</h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="theme" role="group" aria-label="Farvetema">
+    <button type="button" id="th-auto" data-t="">Auto</button>
+    <button type="button" id="th-light" data-t="light">Lys</button>
+    <button type="button" id="th-dark" data-t="dark">Mørk</button>
+  </div>
+</header>
+
+<section class="tiles" id="tiles" aria-label="Nøgletal"></section>
+
+<section class="card">
+  <h2>Siloniveau siden sidste påfyldning <span class="pill approx">omtrentligt</span></h2>
+  <p class="note" id="silo-note"></p>
+  <div id="silo"></div>
+  <div class="legend">
+    <span><i style="border-color:var(--pellet)"></i>aflæsning</span>
+    <span><i style="border-color:var(--pellet);border-top-style:dashed"></i>gennemsnit forlænget til tom</span>
+    <span><i style="border-color:var(--warn);border-top-style:dashed"></i>påfyldningsniveau</span>
+  </div>
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <h2>Forbrug, kg pr. dag <span class="pill approx">omtrentligt</span></h2>
+    <p class="note">Gennemsnit mellem to aflæsninger, vist som trin over hele perioden. Stiplet: mindste kvadraters hældning gennem alle punkter.</p>
+    <div id="kgday"></div>
+  </section>
+  <section class="card">
+    <h2>Brændertimer pr. dag</h2>
+    <p class="note">Aschenlade-tælleren (brændertid), trin mellem aflæsninger. Følger vejret.</p>
+    <div id="bhday"></div>
+  </section>
+  <section class="card">
+    <h2>kg pr. brændertime <span class="pill approx">omtrentligt</span></h2>
+    <p class="note"><strong>Brændselsforbrug, ikke virkningsgrad.</strong> Hvor meget kedlen brænder pr. time, brænderen er tændt. Virkningsgrad kræver måling af afgivet varme, og den har logbogen ikke. Tallet afhænger også af, hvor hårdt kedlen arbejdede, så en ændring er en grund til at kigge efter, ikke et fund.</p>
+    <div id="kgbh"></div>
+  </section>
+  <section class="card">
+    <h2>Brændertimer pr. graddag</h2>
+    <p class="note">Tager vejret ud. Graddage fra DMI for et 10 km-felt (17 °C minus døgnmiddel), ikke målt ved huset. Hvert døgns graddage er fordelt jævnt over døgnets 24 timer. Trin uden graddage mangler dage i filen; <code>graddage.py hent</code> udfylder dem.</p>
+    <div id="bhdd"></div>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Graddage pr. døgn</h2>
+  <p class="note">DMI, acc_heating_degree_days_17. Lysere: foreløbige værdier, endnu ikke kvalitetskontrolleret af DMI.</p>
+  <div id="dd"></div>
+</section>
+
+<section class="card">
+    <h2>Vedligehold</h2>
+    <div class="tbl" id="svc"></div>
+</section>
+<div>
+  <section class="card">
+    <h2>Fejl, seneste 12 måneder</h2>
+    <div id="fltline"></div>
+    <div class="tbl" id="flt"></div>
+    <p class="note" id="mtbf" style="margin-top:8px"></p>
+  </section>
+</div>
+
+<footer>
+  <div id="src"></div>
+  <div>Prognoser er slutninger fra egne logbogsrækker og er omtrentlige: niveauet skønnes på poseskalaen (typisk til ca. én pose), og forbruget følger vejret og stiger i en kuldeperiode. Ingen prognose giver en indstilling til kedlen.</div>
+  <div><strong>Den officielle manual og en autoriseret tekniker går forud.</strong></div>
+</footer>
+</div>
+
+<script>
+const D = __DATA__;
+const SRC = __SRC__;
+
+/* ---------- formattering: ændrer aldrig værdien, kun visningen ---------- */
+const MON = ["jan.","feb.","mar.","apr.","maj","jun.","jul.","aug.","sep.","okt.","nov.","dec."];
+const n = v => v == null ? "–" : String(v).replace(".", ",");
+const dDate = s => { if(!s) return "–"; const [y,m,d] = s.slice(0,10).split("-"); return `${+d}. ${MON[+m-1]} ${y}`; };
+const dShort = s => { if(!s) return "–"; const [y,m,d] = s.slice(0,10).split("-"); return `${+d}. ${MON[+m-1]}`; };
+const dTime = s => s && s.length > 10 ? `${dShort(s)} kl. ${s.slice(11,16)}` : (s ? dShort(s) : "–");
+const T = s => new Date(s.length <= 10 ? s + "T00:00" : s).getTime();
+const DAY = 864e5;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const K = D.kpis[0] || {}, S = D.silo_forecast[0] || {};
+const fitOf = m => D.fits.find(f => f.metric === m);
+const svcAsh = D.service_status.find(t => t.id === "ASCHE") || {};
+
+document.getElementById("sub").textContent = `Status pr. ${dDate(K.as_of)} · alle tal fra logbog.py`;
+document.getElementById("src").textContent = "Kilder: " + SRC.join(" · ");
+
+/* ---------- nøgletal ---------- */
+const tiles = [
+  {k:true, l:"Næste påfyldning", v:dTime(S.below_threshold_at),
+   s:`ca. · ned på ${n(S.threshold_sacks)} poser om ${n(K.days_to_refill)} dage`},
+  {l:"Silo tom", v:dTime(S.empty_at),
+   s:`ca. · ${n(S.days_left)} dage · sidst ${n(S.last_level_sacks)} poser ${dTime(S.last_level_t)}`},
+  {l:"Forbrug", v:`${n(K.kg_per_day)} kg/dag`,
+   s:`${n(S.sacks_per_day)} poser/dag · gennemsnit over ${n(K.window_days)} dage (${dShort(S.window_from)}–${dShort(S.window_to)})`},
+  {l:"Askeskuffe", v:dDate(K.ash_message_date),
+   s:`ca. · besked om ${n(K.days_to_ash)} dage · ${n(svcAsh.hours_to_message)} brændertimer tilbage ved ${n(K.ash_rate_h_per_day)} t/dag`},
+  {l:"Fejl (12 mdr.)", v:n(K.faults_12m),
+   s:`${n(K.days_since_last_fault)} dage siden sidste · MTBF ${n(K.mtbf_days)} dage ud fra ${n(K.mtbf_intervals)} ${K.mtbf_intervals === 1 ? "interval" : "intervaller"}`},
+];
+document.getElementById("tiles").innerHTML = tiles.map(t =>
+  `<div class="tile${t.k?" key":""}"><div class="l">${t.l}</div><div class="v">${t.v}</div><div class="s">${t.s}</div></div>`).join("");
+
+document.getElementById("silo-note").textContent =
+  `Aflæsninger ved deres eget tidspunkt. Stiplet: gennemsnittet ${n(S.kg_per_day)} kg/dag (${n(S.sacks_per_day)} poser/dag) over ${n(S.window_days)} dage, forlænget fra sidste aflæsning til tom. Rød stiplet: påfyldningsniveau ${n(S.threshold_sacks)} poser. Niveauet skønnes på poseskalaen, og forbruget følger vejret.`;
+
+/* ---------- akser ---------- */
+function niceTicks(max){
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  const out = []; for (let v = 0; v <= max + step * 1e-9; v += step) out.push(+v.toFixed(6));
+  if (out[out.length-1] < max) out.push(+(out[out.length-1] + step).toFixed(6));
+  return out;
+}
+function chart(el, {x0, x1, ymax, draw, H = 230, dayStep}){
+  const W = Math.max(300, Math.round(document.getElementById(el).clientWidth || 640)), L = 40, R = 14, Tp = 22, B = 26, pw = W - L - R, ph = H - Tp - B;
+  const ticks = niceTicks(ymax), y1 = ticks[ticks.length-1];
+  const X = t => L + (t - x0) / (x1 - x0) * pw, Y = v => Tp + ph - v / y1 * ph;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  ticks.forEach(v => { s += `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-opacity=".7"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(v)}</text>`; });
+  const span = (x1 - x0) / DAY, stp = dayStep || (span > 200 ? 30 : span > 40 ? 14 : span > 14 ? 3 : span > 6 ? 2 : 1);
+  const d0 = new Date(x0); d0.setHours(0,0,0,0);
+  if (stp >= 30) {
+    const m = new Date(d0); m.setDate(1);
+    for (; m.getTime() <= x1; m.setMonth(m.getMonth()+1)) { const t = m.getTime(); if (t < x0) continue;
+      s += `<line x1="${X(t)}" x2="${X(t)}" y1="${Tp+ph}" y2="${Tp+ph+4}" stroke="var(--line)"/><text x="${X(t)}" y="${H-8}" text-anchor="middle">${MON[m.getMonth()]}</text>`; }
+  } else {
+    for (let i = 0, t = d0.getTime(); t <= x1; i++, t = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i).getTime()) {
+      if (t < x0 || i % stp) continue; const dt = new Date(t);
+      s += `<line x1="${X(t)}" x2="${X(t)}" y1="${Tp+ph}" y2="${Tp+ph+4}" stroke="var(--line)"/><text x="${X(t)}" y="${H-8}" text-anchor="middle">${dt.getDate()}. ${MON[dt.getMonth()]}</text>`; }
+  }
+  s += `<line x1="${L}" x2="${W-R}" y1="${Tp+ph}" y2="${Tp+ph}" stroke="var(--muted)" stroke-opacity=".6"/>`;
+  s += draw(X, Y, {L, R, W, Tp, ph});
+  document.getElementById(el).innerHTML = s + "</svg>";
+}
+
+/* ---------- rater som trin ---------- */
+const allFrom = [...D.kg_steps, ...D.burner_steps].map(o => T(o.from)).concat(D.degree_days.map(o => T(o.date)));
+const allTo = [...D.kg_steps, ...D.burner_steps].map(o => T(o.to)).concat(D.degree_days.map(o => T(o.date) + DAY));
+const RX0 = Math.min(...allFrom), RX1 = Math.max(...allTo);
+
+function steps(el, rows, key, color, fitMetric, extraNote){
+  const r = rows.filter(o => o[key] != null);
+  const f = fitOf(fitMetric);
+  if (!r.length) { document.getElementById(el).innerHTML = '<p class="note">Ingen data endnu.</p>'; return; }
+  const vals = r.map(o => o[key]).concat(f ? [f.slope] : []);
+  chart(el, {x0: RX0, x1: RX1, ymax: Math.max(...vals) * 1.15, draw: (X, Y, g) => {
+    let s = "";
+    rows.forEach(o => {
+      const a = X(T(o.from)), b = X(T(o.to));
+      if (o[key] == null) {
+        s += `<rect x="${a}" y="${g.Tp}" width="${b-a}" height="${g.ph}" fill="var(--line)" fill-opacity=".25"/><text x="${(a+b)/2}" y="${g.Tp+g.ph-6}" text-anchor="middle">mangler</text>`;
+        return;
+      }
+      const y = Y(o[key]), prelim = o.preliminary_weather && key.includes("degree");
+      s += `<rect x="${a}" y="${y}" width="${b-a}" height="${Y(0)-y}" fill="${color}" fill-opacity="${prelim ? .06 : .14}"/>`;
+      s += `<line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="${color}" stroke-width="2.5"${prelim ? ' stroke-dasharray="2 3"' : ""}/>`;
+      s += `<line x1="${a}" x2="${a}" y1="${y}" y2="${Y(0)}" stroke="${color}" stroke-opacity=".35"/>`;
+      s += `<circle cx="${a}" cy="${Y(0)}" r="2.5" fill="${color}"/><circle cx="${b}" cy="${Y(0)}" r="2.5" fill="${color}"/>`;
+      s += `<text x="${(a+b)/2}" y="${y-6}" text-anchor="middle" style="fill:var(--fg)">${n(o[key])}</text>`;
+    });
+    if (f) {
+      s += `<line x1="${X(RX0)}" x2="${X(RX1)}" y1="${Y(f.slope)}" y2="${Y(f.slope)}" stroke="${color}" stroke-dasharray="6 4" stroke-opacity=".75"/>`;
+      s += `<text x="${X(RX1)-2}" y="${g.Tp-8}" text-anchor="end">hældning ${n(f.slope)} (n=${n(f.n_points)})</text>`;
+    }
+    return s;
+  }});
+  if (extraNote) document.getElementById(el).insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:6px">${extraNote}</p>`);
+}
+function drawCharts(){
+steps("kgday", D.kg_steps, "kg_per_day", "var(--pellet)", "kg_per_day");
+steps("bhday", D.burner_steps, "burner_hours_per_day", "var(--burn)", "burner_hours_per_day");
+steps("kgbh", D.kg_steps, "kg_per_burner_hour", "var(--fuel)", "kg_per_burner_hour");
+steps("bhdd", D.burner_steps, "burner_hours_per_degree_day", "var(--burn)", "burner_hours_per_degree_day",
+  "Prikket linje: trin med dage, DMI endnu ikke har kvalitetskontrolleret.");
+
+/* ---------- graddage pr. døgn (trin over døgnet) ---------- */
+(function(){
+  const r = D.degree_days; if (!r.length) { document.getElementById("dd").innerHTML = '<p class="note">Ingen graddage endnu.</p>'; return; }
+  chart("dd", {x0: RX0, x1: RX1, H: 170, ymax: Math.max(...r.map(o => o.degree_days)) * 1.2, draw: (X, Y) => {
+    let s = "";
+    r.forEach(o => {
+      const a = X(T(o.date)), b = X(T(o.date) + DAY), y = Y(o.degree_days);
+      s += `<rect x="${a+1}" y="${y}" width="${Math.max(b-a-2,1)}" height="${Y(0)-y}" fill="var(--weather)" fill-opacity="${o.preliminary ? .3 : .75}"/>`;
+      s += `<text x="${(a+b)/2}" y="${y-5}" text-anchor="middle" style="fill:var(--fg)">${n(o.degree_days)}</text>`;
+    });
+    const last = r[r.length-1].date;
+    s += `<text x="${X(T(last) + DAY) + 6}" y="${Y(0)-8}">ingen data efter ${dShort(last)}</text>`;
+    return s;
+  }});
+})();
+
+/* ---------- silo ---------- */
+(function(){
+  const lv = D.silo_levels;
+  if (!lv.length || !S.empty_at) { document.getElementById("silo").innerHTML = '<p class="note">Ingen niveauaflæsninger endnu.</p>'; return; }
+  const x0 = T(lv[0].t) - DAY * .5, x1 = T(S.empty_at) + DAY * 2.5;
+  chart("silo", {x0, x1, H: 270, ymax: Math.max(...lv.map(o => o.sacks)) * 1.12, draw: (X, Y, g) => {
+    let s = "";
+    const th = S.threshold_sacks, last = lv[lv.length-1];
+    s += `<rect x="${X(x0)}" y="${Y(th)}" width="${X(x1)-X(x0)}" height="${Y(0)-Y(th)}" fill="var(--warn)" fill-opacity=".06"/>`;
+    s += `<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(th)}" y2="${Y(th)}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s += `<text x="${X(x0)+6}" y="${Y(th)+15}" style="fill:var(--warn)">påfyldningsniveau ${n(th)} poser</text>`;
+    if (lv.length > 1) s += `<polyline fill="none" stroke="var(--pellet)" stroke-width="2.5" points="${lv.map(o => X(T(o.t)) + "," + Y(o.sacks)).join(" ")}"/>`;
+    s += `<line x1="${X(T(last.t))}" y1="${Y(last.sacks)}" x2="${X(T(S.empty_at))}" y2="${Y(0)}" stroke="var(--pellet)" stroke-width="2" stroke-dasharray="7 5"/>`;
+    lv.forEach(o => {
+      s += `<circle cx="${X(T(o.t))}" cy="${Y(o.sacks)}" r="5" fill="var(--pellet)" stroke="var(--surface)" stroke-width="2"/>`;
+      s += `<text x="${X(T(o.t))+9}" y="${Y(o.sacks)-8}" style="fill:var(--fg)">${n(o.sacks)} poser${o.fill ? " · påfyldt" : ""} · ${dTime(o.t)}</text>`;
+    });
+    const tb = X(T(S.below_threshold_at));
+    s += `<line x1="${tb}" x2="${tb}" y1="${g.Tp}" y2="${Y(0)}" stroke="var(--warn)" stroke-width="1.5"/>`;
+    s += `<circle cx="${tb}" cy="${Y(th)}" r="5" fill="var(--warn)" stroke="var(--surface)" stroke-width="2"/>`;
+    s += `<text x="${tb-6}" y="${g.Tp+10}" text-anchor="end" style="fill:var(--warn);font-weight:650">ca. ${dTime(S.below_threshold_at)}</text>`;
+    const te = X(T(S.empty_at));
+    s += `<circle cx="${te}" cy="${Y(0)}" r="4" fill="var(--muted)"/>`;
+    s += `<text x="${te+8}" y="${Y(0)-22}">tom ca.</text><text x="${te+8}" y="${Y(0)-8}">${dTime(S.empty_at)}</text>`;
+    return s;
+  }});
+})();
+
+}
+drawCharts();
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawCharts, 150); });
+
+/* ---------- vedligehold ---------- */
+const LBL = {overdue:["Forfalden","overdue"], ok:["OK","ok"], "no record":["Ikke registreret","norec"], "no interval":["Intet interval i dokumenterne","noint"]};
+const IV = v => v === "Aschenlade setting" ? "Aschenlade-tæller" : String(v).replace(/\b1 mo\b/g, "1 md.").replace(/(\d+) mo\b/g, "$1 mdr.").replace(/\b1 w\b/g, "1 uge").replace(/(\d+) w\b/g, "$1 uger").replace(/ h\b/g, " t").replace(" | ", " eller ");
+document.getElementById("svc").innerHTML = "<table><thead><tr><th>Opgave</th><th>Status</th><th>Interval</th><th>Sidst</th><th>Næste</th></tr></thead><tbody>" +
+  D.service_status.map(t => {
+    const [lab, c] = LBL[t.state] || [t.state, ""];
+    let nx = "–";
+    if (t.due_date) nx = `${dDate(t.due_date)} (${t.days_left < 0 ? n(-t.days_left) + " dage over" : "om " + n(t.days_left) + " dage"})`;
+    if (t.hours_to_message != null) nx = `besked om ${n(t.hours_to_message)} t · F20 om ${n(t.hours_to_F20)} t (tæller ${n(t.counter_value_h)} t, aflæst ${dDate(t.counter_read_on)})`;
+    return `<tr><td>${esc(t.task)}</td><td class="st ${c}">${lab}</td><td>${esc(IV(t.interval))}</td><td>${t.last_done ? dDate(t.last_done) : "–"}</td><td>${nx}</td></tr>`;
+  }).join("") + "</tbody></table>";
+
+/* ---------- fejl ---------- */
+(function(){
+  const asOf = T(K.as_of), from = new Date(asOf); from.setFullYear(from.getFullYear() - 1);
+  chart("fltline", {x0: from.getTime(), x1: asOf + DAY, H: 90, ymax: 1, dayStep: 30, draw: (X, Y, g) => {
+    let s = `<rect x="${g.L}" y="${g.Tp}" width="${g.W-g.L-g.R}" height="${g.ph}" fill="var(--surface)"/>`;
+    D.fault_timeline.forEach(o => {
+      const x = X(T(o.date));
+      s += `<line x1="${x}" x2="${x}" y1="${Y(.15)}" y2="${Y(.75)}" stroke="var(--warn)" stroke-width="1.5"/><circle cx="${x}" cy="${Y(.75)}" r="5" fill="var(--warn)"/>`;
+      s += `<text x="${x}" y="${g.Tp-6}" text-anchor="middle" style="fill:var(--fg)">${esc(o.fcode)} · ${dShort(o.date)}</text>`;
+    });
+    return s;
+  }});
+  // skjul y-aksens tal på tidslinjen
+  document.querySelectorAll("#fltline svg > text[text-anchor='end']").forEach(t => t.remove());
+  document.getElementById("flt").innerHTML = D.fault_frequency.length
+    ? "<table><thead><tr><th>Kode</th><th>Fejl</th><th>Antal</th><th>Sidst</th></tr></thead><tbody>" +
+      D.fault_frequency.map(f => `<tr><td>${esc(f.fcode)}</td><td>${esc(f.name)}</td><td>${n(f.count)}</td><td>${dDate(f.last)}</td></tr>`).join("") + "</tbody></table>"
+    : '<p class="note">Ingen loggede fejl.</p>';
+  document.getElementById("mtbf").textContent =
+    `MTBF ${n(K.mtbf_days)} dage, ud fra ${n(K.mtbf_intervals)} ${K.mtbf_intervals === 1 ? "interval" : "intervaller"}. Det siger meget lidt. Kun loggede fejl tæller. Hvad en kode betyder, står i manualens Kap. 17.`;
+})();
+
+/* ---------- tema ---------- */
+(function(){
+  const root = document.documentElement, btns = document.querySelectorAll(".theme button");
+  const set = t => { if (t) root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
+    btns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === (t || ""))));
+    try { localStorage.setItem("pf-theme", t || ""); } catch (e) {} };
+  let saved = ""; try { saved = localStorage.getItem("pf-theme") || ""; } catch (e) {}
+  set(saved);
+  btns.forEach(b => b.addEventListener("click", () => set(b.dataset.t)));
+})();
+</script>
+</body>
+</html>
