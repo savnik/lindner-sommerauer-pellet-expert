@@ -309,6 +309,38 @@ Data API (`acc_heating_degree_days_17`: 17 °C minus the daily mean, days below
   finding. Degree days are a DMI figure for a 10 km square, not a measurement
   at the house.
 
+
+## Heat demand
+
+`logbog.py varme LOGBOOK --graddage CSV` compares the house's actual heat
+demand with the theoretical one, both as kWh per degree day.
+
+- Actual: kg per degree day times the calorific value times the efficiency.
+  kg per degree day is the space-heating part when the steps span enough
+  weather (`--min-spredning`, default 5 degree days per day) to split off a
+  base load (hot water and anything else that does not follow the weather,
+  `base_kg_per_day`); otherwise the total, and the script says so. Pass on
+  which one it used.
+- Constants the owner gives, each a row with its source, written only on a
+  yes: "Calorific value (kWh/kg)" from the sack (else the script uses the
+  EN ISO 17225-2 A1 minimum, 4.6 kWh/kg, and says so); "Efficiency low (%)"
+  and "Efficiency high (%)", the owner's assumption for the season (never
+  propose numbers of your own; the logbook measures no heat, so the heat
+  figures are a range, and without an efficiency only the fuel energy is
+  given); "Normal year degree days"; and the theoretical side: "Calculated
+  heat demand (kWh/year)" from the energy label and/or "Design heat loss (kW)"
+  from a heat-loss calculation (DS 418 conditions, 20 °C inside, -12 °C
+  outside).
+- Quote `heat_kwh_per_degree_day`, `heat_loss_coefficient_w_per_k` and
+  `actual_over_theoretical` as ranges, with n and the notes: it is inference
+  from the owner's rows, not a measurement; an energy label assumes standard
+  use and may include hot water; degree days on base 17 °C leave about 3 K to
+  free gains, so the coefficient is an effective one. A ratio above or below 1
+  is a reason to look (air leaks, indoor temperature, boiler and buffer
+  losses, other heat sources), not a finding, and never a boiler setting.
+- The address for an energy label is not needed by this skill; if the owner
+  wants the label fetched, that is another tool's job and their decision.
+
 ## Next fill
 
 `silo` shows the store level since the last fill and draws a straight line

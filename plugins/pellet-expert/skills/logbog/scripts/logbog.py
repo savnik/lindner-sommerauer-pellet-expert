@@ -11,6 +11,7 @@ logbook with errors.
   logbog.py status    LOGBOOK [--today YYYY-MM-DD] [--json]
   logbog.py prognose  LOGBOOK [--today YYYY-MM-DD] [--days N] [--json]
   logbog.py tjekliste LOGBOOK --måned YYYY-MM [--json]
+  logbog.py varme     LOGBOOK --graddage CSV [--json]
 
 English aliases: consumption, forecast, checklist; --month for --måned.
 Exit code 0 on success, 1 when the logbook has errors, 2 on bad usage.
@@ -997,6 +998,113 @@ def cmd_silo(lb, args):
     return out
 
 
+A1_MIN_KWH_PER_KG = 4.6      # EN ISO 17225-2, property class A1: net calorific value >= 4.6 kWh/kg
+DESIGN_DT_K = 32.0           # DS 418 design conditions: 20 °C inside, -12 °C outside
+
+
+def _range(x, lo, hi):
+    if x is None or lo is None:
+        return None
+    return [h(x * lo), h(x * hi)]
+
+
+def cmd_varme(lb, args):
+    """Actual heat demand per degree day from the logbook, beside the theoretical
+    one the owner has entered (energy label, design heat loss)."""
+    c = lb.constants
+    out = {"today": str(lb.today)}
+    cv = c.get("calorific value (kwh/kg)")
+    out["calorific_value_kwh_per_kg"] = cv if cv else A1_MIN_KWH_PER_KG
+    out["calorific_value_basis"] = ("Constants" if cv else
+                                    "EN ISO 17225-2 class A1 minimum (>= 4.6 kWh/kg), not the sack's own "
+                                    "value; add Constants 'Calorific value (kWh/kg)' from the sack")
+    cv = out["calorific_value_kwh_per_kg"]
+    lo = c.get("efficiency low (%)") or c.get("seasonal efficiency (%)")
+    hi = c.get("efficiency high (%)") or c.get("seasonal efficiency (%)")
+    lo, hi = (lo or hi), (hi or lo)
+    if lo and hi and lo > hi:
+        lo, hi = hi, lo
+    out["efficiency_percent"] = [lo, hi] if lo else None
+    if not lo:
+        out["efficiency_note"] = ("no efficiency in Constants ('Efficiency low (%)' and 'Efficiency high (%)'): "
+                                  "only the fuel energy is given, not the heat delivered")
+    pts = consumption_series(lb)
+    dd = read_degree_days(args.graddage)
+    xy = []
+    for p in pts:
+        if p["kg"] is not None:
+            g = degree_days_between(dd, pts[0]["t"], p["t"])[0]
+            if g is not None:
+                xy.append((g, p["kg"]))
+    k, _ = slope([x for x, _ in xy], [y for _, y in xy])
+    out["total"] = {"kg_per_degree_day": h(k), "n_points": len(xy),
+                    "note": "least-squares slope of cumulative kg on cumulative degree days; includes hot "
+                            "water and other use that does not follow the weather"}
+    rows = []
+    for st in series_steps(pts):
+        g = degree_days_between(dd, st["from"], st["to"])[0]
+        if g is not None and st["days"] > 0:
+            rows.append((g / st["days"], st["kg"] / st["days"]))
+    b, a = slope([x for x, _ in rows], [y for _, y in rows])
+    span = (max(x for x, _ in rows) - min(x for x, _ in rows)) if rows else 0.0
+    split = {"n_steps": len(rows),
+             "degree_days_per_day_range": [h(min(x for x, _ in rows)), h(max(x for x, _ in rows))] if rows else None}
+    if b is None:
+        split["verdict"] = f"needs at least {MIN_N} steps with degree days"
+    elif span < args.min_spredning:
+        split["verdict"] = (f"the steps span only {h(span)} degree days per day (needs {args.min_spredning:g}); "
+                            "readings from milder and colder weather are needed to separate the base load")
+    elif b <= 0:
+        split["verdict"] = "no rise in consumption with colder weather in these steps"
+    else:
+        split.update({"kg_per_degree_day": h(b), "base_kg_per_day": h(a)})
+        if a < 0:
+            split["warning"] = "negative base load: the steps do not support a split yet"
+    out["split"] = split
+    space = split.get("kg_per_degree_day") if "verdict" not in split and not split.get("warning") else None
+    use, basis = (space, "space heating only (base load split off)") if space else (
+        h(k), "total, including hot water and other base load")
+    out["used"] = {"kg_per_degree_day": use, "basis": basis}
+    if use is None:
+        out["verdict"] = f"no kg per degree day yet: needs at least {MIN_N} level readings with degree days"
+        return out
+    fuel = use * cv
+    out["fuel_kwh_per_degree_day"] = h(fuel)
+    heat = _range(fuel, lo and lo / 100, hi and hi / 100)
+    out["heat_kwh_per_degree_day"] = heat
+    out["heat_loss_coefficient_w_per_k"] = [h(v * 1000 / 24) for v in heat] if heat else None
+    nyd = c.get("normal year degree days")
+    if nyd:
+        out["normal_year"] = {"degree_days": nyd, "kg": h(use * nyd), "fuel_kwh": h(fuel * nyd),
+                              "heat_kwh": [h(v * nyd) for v in heat] if heat else None}
+    theo = []
+    q = c.get("calculated heat demand (kwh/year)")
+    if q:
+        if nyd:
+            theo.append({"source": "energy label (Constants 'Calculated heat demand (kWh/year)' / "
+                                   "'Normal year degree days')", "kwh_per_degree_day": h(q / nyd)})
+        else:
+            theo.append({"source": "energy label", "verdict": "needs Constants 'Normal year degree days'"})
+    pd = c.get("design heat loss (kw)")
+    if pd:
+        hh = pd * 1000 / DESIGN_DT_K
+        theo.append({"source": "design heat loss (Constants 'Design heat loss (kW)', DS 418: 20 °C inside, "
+                               "-12 °C outside)", "heat_loss_coefficient_w_per_k": h(hh),
+                     "kwh_per_degree_day": h(hh * 24 / 1000)})
+    for t in theo:
+        if heat and t.get("kwh_per_degree_day"):
+            t["actual_over_theoretical"] = [h(v / t["kwh_per_degree_day"]) for v in heat]
+    out["theoretical"] = theo
+    out["notes"] = [
+        "Heat delivered = kg x calorific value x efficiency. The logbook measures no heat; the efficiency "
+        "is the owner's assumption, so the heat figures are a range, not a measurement.",
+        "Degree days on base 17 °C leave about 3 K to free gains (people, sun, appliances); the heat loss "
+        "coefficient from them is an effective one, comparable with a design figure only roughly.",
+        "An energy label assumes standard use and 20 °C; it may include hot water. Compare like with like.",
+        "Approximate: levels are estimated on the sack scale. Inference from the owner's own rows."]
+    return out
+
+
 def cmd_fejl(lb, args):
     """Faults logged as 'fault cleared' with an F-code: timeline, frequency per
     code, and the mean time between consecutive faults (MTBF) in the window."""
@@ -1319,6 +1427,19 @@ def render(command, res, problems):
                       "forecast_source", "forecast_fetched", "forecast_stale", "verdict", "note"):
                 if k in w:
                     out.append(f"- {k}: {w[k]}")
+    elif command == "varme":
+        out.append(f"## Heat demand per degree day on {res['today']}\n")
+        for k in ("calorific_value_kwh_per_kg", "calorific_value_basis", "efficiency_percent", "efficiency_note",
+                  "total", "split", "used", "fuel_kwh_per_degree_day", "heat_kwh_per_degree_day",
+                  "heat_loss_coefficient_w_per_k", "normal_year", "verdict"):
+            if res.get(k) is not None:
+                out.append(f"- {k}: {res[k]}")
+        if res.get("theoretical"):
+            out.append("\n### Theoretical\n")
+            out += [f"- {t}" for t in res["theoretical"]]
+        if res.get("notes"):
+            out.append("\nNotes:")
+            out += [f"- {n}" for n in res["notes"]]
     elif command == "status":
         out.append(f"## Service status on {res['today']}\n")
         out.append(md_table(res["tasks"], ["state", "id", "task", "interval", "last_done", "due_date",
@@ -1356,8 +1477,9 @@ def render(command, res, problems):
 
 COMMANDS = {"validate": cmd_validate, "forbrug": cmd_forbrug, "silo": cmd_silo, "fejl": cmd_fejl,
             "status": cmd_status,
-            "prognose": cmd_prognose, "tjekliste": cmd_tjekliste}
-ALIASES = {"faults": "fejl", "consumption": "forbrug", "forecast": "prognose", "checklist": "tjekliste"}
+            "prognose": cmd_prognose, "tjekliste": cmd_tjekliste, "varme": cmd_varme}
+ALIASES = {"faults": "fejl", "consumption": "forbrug", "forecast": "prognose", "checklist": "tjekliste",
+           "heat": "varme"}
 
 
 def main(argv=None):
@@ -1390,6 +1512,11 @@ def main(argv=None):
         if name == "forbrug":
             sp.add_argument("--graddage", metavar="CSV",
                             help="local degree-day CSV written by graddage.py (read only; no network)")
+        if name == "varme":
+            sp.add_argument("--graddage", metavar="CSV", required=True,
+                            help="local degree-day CSV from graddage.py hent (read only)")
+            sp.add_argument("--min-spredning", "--min-spread", dest="min_spredning", type=float, default=5.0,
+                            help="degree days per day the steps must span to split off the base load")
         if name == "prognose":
             sp.add_argument("--days", type=int, default=30)
         if name == "tjekliste":

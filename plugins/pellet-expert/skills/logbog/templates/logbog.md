@@ -33,6 +33,12 @@ created:
 | Sack size (kg) | | | |
 | Aschenlade setting (h) | | | |
 | Refill level (sacks) | | | |
+| Calorific value (kWh/kg) | | | |
+| Efficiency low (%) | | | |
+| Efficiency high (%) | | | |
+| Normal year degree days | | | |
+| Calculated heat demand (kWh/year) | | | |
+| Design heat loss (kW) | | | |
 
 ## Readings
 
