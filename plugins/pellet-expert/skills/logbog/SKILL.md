@@ -319,15 +319,21 @@ demand with the theoretical one, both as kWh per degree day.
   kg per degree day is the space-heating part when the steps span enough
   weather (`--min-spredning`, default 5 degree days per day) to split off a
   base load (hot water and anything else that does not follow the weather,
-  `base_kg_per_day`); otherwise the total, and the script says so. Pass on
-  which one it used.
+  `base_kg_per_day`); else, with Constants "Base load (kg/week)" (the owner's
+  own figure, for example summer consumption when only hot water is made),
+  that base load taken off first; otherwise the total, and the script says
+  so. Pass on which one it used.
 - Constants the owner gives, each a row with its source, written only on a
   yes: "Calorific value (kWh/kg)" from the sack (else the script uses the
   EN ISO 17225-2 A1 minimum, 4.6 kWh/kg, and says so); "Efficiency low (%)"
   and "Efficiency high (%)", the owner's assumption for the season (never
   propose numbers of your own; the logbook measures no heat, so the heat
   figures are a range, and without an efficiency only the fuel energy is
-  given); "Normal year degree days"; and the theoretical side: "Calculated
+  given); "Normal year degree days", or instead `--graddage-historik CSV`
+  from `graddage.py historik` (whole past years of DMI degree days for the
+  10 km cell, from 2011, when the grid starts; the script takes the mean of
+  the whole years and says it is not a 30-year climate normal; fetching it
+  sends the cell id and dates to DMI, as `hent` does); and the theoretical side: "Calculated
   heat demand (kWh/year)" from the energy label and/or "Design heat loss (kW)"
   from a heat-loss calculation (DS 418 conditions, 20 °C inside, -12 °C
   outside).

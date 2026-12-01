@@ -36,6 +36,7 @@ created:
 | Calorific value (kWh/kg) | | | |
 | Efficiency low (%) | | | |
 | Efficiency high (%) | | | |
+| Base load (kg/week) | | | |
 | Normal year degree days | | | |
 | Calculated heat demand (kWh/year) | | | |
 | Design heat loss (kW) | | | |

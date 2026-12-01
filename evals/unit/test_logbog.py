@@ -597,3 +597,28 @@ class Varme(Base):
         self.assertEqual(res["calorific_value_kwh_per_kg"], 4.6)
         self.assertIsNone(res["heat_kwh_per_degree_day"])
         self.assertIn("efficiency_note", res)
+
+    def test_owner_base_load_when_steps_cannot_split(self):
+        self.CONSTANTS = Varme.CONSTANTS + ["| Base load (kg/week) | 70 | 2025-01-01 | O |"]
+        _, res = self.varme(min_spread=20)
+        self.assertEqual(res["used"]["kg_per_degree_day"], 2)
+        self.assertIn("Base load", res["used"]["basis"])
+
+    def test_normal_year_from_history(self):
+        self.CONSTANTS = [r for r in Varme.CONSTANTS if not r.startswith("| Normal year")]
+        hist = self.tmp / "historik.csv"
+        import datetime as _dt
+        lines = ["date,degree_days,qc_status"]
+        for y, v in ((2023, 8.0), (2024, 9.0)):
+            d = _dt.date(y, 1, 1)
+            while d.year == y:
+                lines.append(f"{d},{v},manual")
+                d += _dt.timedelta(days=1)
+        lines.append("2025-01-01,5,manual")  # incomplete year, left out
+        hist.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        _, res = self.varme()
+        code, res = run("varme", "--graddage", str(self.tmp / "graddage.csv"), "--graddage-historik", str(hist),
+                        text=(self.tmp / "logbook.md").read_text(encoding="utf-8"), tmp=self.tmp)
+        self.assertEqual(code, 0)
+        self.assertEqual(res["normal_year"]["degree_days"], round((365 * 8 + 366 * 9) / 2, 2))
+        self.assertIn("2 whole years 2023-2024", res["normal_year"]["basis"])

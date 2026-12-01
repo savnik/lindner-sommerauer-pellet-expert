@@ -1037,6 +1037,16 @@ def cmd_varme(lb, args):
             if g is not None:
                 xy.append((g, p["kg"]))
     k, _ = slope([x for x, _ in xy], [y for _, y in xy])
+    base_week = c.get("base load (kg/week)")
+    if base_week:
+        t0 = pts[0]["t"]
+        xyb = []
+        for p in pts:
+            if p["kg"] is not None:
+                g = degree_days_between(dd, t0, p["t"])[0]
+                if g is not None:
+                    xyb.append((g, p["kg"] - base_week / 7 * (p["t"] - t0).total_seconds() / 86400))
+        kb_, _ = slope([x for x, _ in xyb], [y for _, y in xyb])
     out["total"] = {"kg_per_degree_day": h(k), "n_points": len(xy),
                     "note": "least-squares slope of cumulative kg on cumulative degree days; includes hot "
                             "water and other use that does not follow the weather"}
@@ -1062,8 +1072,14 @@ def cmd_varme(lb, args):
             split["warning"] = "negative base load: the steps do not support a split yet"
     out["split"] = split
     space = split.get("kg_per_degree_day") if "verdict" not in split and not split.get("warning") else None
-    use, basis = (space, "space heating only (base load split off)") if space else (
-        h(k), "total, including hot water and other base load")
+    if space:
+        use, basis = space, "space heating only (base load split off by the steps)"
+    elif base_week and kb_ is not None and kb_ > 0:
+        use, basis = h(kb_), (f"space heating only: the owner's base load, Constants 'Base load (kg/week)' "
+                              f"{base_week:g}, taken off before the slope")
+        out["base_load_kg_per_week"] = base_week
+    else:
+        use, basis = h(k), "total, including hot water and other base load"
     out["used"] = {"kg_per_degree_day": use, "basis": basis}
     if use is None:
         out["verdict"] = f"no kg per degree day yet: needs at least {MIN_N} level readings with degree days"
@@ -1074,8 +1090,21 @@ def cmd_varme(lb, args):
     out["heat_kwh_per_degree_day"] = heat
     out["heat_loss_coefficient_w_per_k"] = [h(v * 1000 / 24) for v in heat] if heat else None
     nyd = c.get("normal year degree days")
+    nyd_basis = "Constants 'Normal year degree days'" if nyd else None
+    if not nyd and getattr(args, "graddage_historik", None):
+        hist = read_degree_days(args.graddage_historik)
+        sums = {}
+        for y in sorted({d.year for d in hist}):
+            days = [dt.date(y, 1, 1) + dt.timedelta(days=i) for i in range((dt.date(y + 1, 1, 1) - dt.date(y, 1, 1)).days)]
+            if all(d in hist for d in days):
+                sums[y] = sum(hist[d][0] for d in days)
+        if sums:
+            nyd = statistics.fmean(sums.values())
+            nyd_basis = (f"mean of {len(sums)} whole years {min(sums)}-{max(sums)} of DMI degree days for the "
+                         f"10 km cell (range {h(min(sums.values()))}-{h(max(sums.values()))}); not a 30-year "
+                         "climate normal")
     if nyd:
-        out["normal_year"] = {"degree_days": nyd, "kg": h(use * nyd), "fuel_kwh": h(fuel * nyd),
+        out["normal_year"] = {"degree_days": h(nyd), "basis": nyd_basis, "kg": h(use * nyd), "fuel_kwh": h(fuel * nyd),
                               "heat_kwh": [h(v * nyd) for v in heat] if heat else None}
     theo = []
     q = c.get("calculated heat demand (kwh/year)")
@@ -1515,6 +1544,8 @@ def main(argv=None):
         if name == "varme":
             sp.add_argument("--graddage", metavar="CSV", required=True,
                             help="local degree-day CSV from graddage.py hent (read only)")
+            sp.add_argument("--graddage-historik", dest="graddage_historik", metavar="CSV",
+                            help="whole past years from graddage.py historik, for a normal year (read only)")
             sp.add_argument("--min-spredning", "--min-spread", dest="min_spredning", type=float, default=5.0,
                             help="degree days per day the steps must span to split off the base load")
         if name == "prognose":
