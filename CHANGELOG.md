@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- `logbog.py varme --graddage CSV`: the house's actual heat demand per degree
+  day (kg per degree day x calorific value x the owner's efficiency range),
+  with the base load (hot water) split off when the steps span enough
+  weather, the effective heat loss coefficient (W/K), a normal-year total,
+  and the ratio to the theoretical demand from an energy label or a design
+  heat loss (DS 418). New optional Constants rows in the template.
+- `logbog.py varme`: Constants "Base load (kg/week)" is taken off before the
+  slope when the steps cannot split the base load themselves.
+- `graddage.py historik`: whole past years of DMI degree days for the cell
+  (from 2011) into their own CSV; `logbog.py varme --graddage-historik CSV`
+  uses the mean of the whole years as the normal year.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

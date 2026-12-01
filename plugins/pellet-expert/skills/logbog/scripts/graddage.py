@@ -11,6 +11,7 @@ CSV this script writes (logbog.py forbrug --graddage FILE).
   graddage.py opsæt --lat 55.68 --lon 12.57           # or from coordinates, offline
   graddage.py hent [--fra YYYY-MM-DD] [--til YYYY-MM-DD]
   graddage.py prognose [--ja]                         # 15-day forecast, see below
+  graddage.py historik [--fra-aar 2011] [--til-aar Y]  # past years, for a normal year
 
 First run: with no config, "hent" asks for the address when run in a terminal,
 or tells you to run "opsæt". From an address only the four-digit postal code
@@ -56,6 +57,8 @@ CELL_RE = re.compile(r"10km_\d{3}_\d{2,3}")
 CONFIG = os.path.join("pellet-installations", "graddage.json")
 CSV_DEFAULT = os.path.join("pellet-installations", "logbog", "graddage.csv")
 DK = (54.4, 57.9, 7.9, 15.3)   # rough bounding box of Denmark incl. Bornholm
+HISTORY_CSV = os.path.join("pellet-installations", "logbog", "graddage-historik.csv")
+FIRST_GRID_YEAR = 2011       # DMI's 10 km grid values start in 2011
 FORECAST_API = "https://api.open-meteo.com/v1/forecast"
 FORECAST_MODEL = "dmi_seamless"
 FORECAST_CSV = os.path.join("pellet-installations", "logbog", "graddage-prognose.csv")
@@ -266,7 +269,39 @@ def main(argv=None):
     pr.add_argument("--ud", default=FORECAST_CSV, help=f"forecast CSV (default {FORECAST_CSV})")
     pr.add_argument("--ja", "--yes", action="store_true",
                     help="the owner has said yes to sending the cell centre to Open-Meteo; saved in the config")
+    hi = sub.add_parser("historik", aliases=["history"],
+                        help="whole past years of daily degree days into their own CSV, for a normal year")
+    hi.add_argument("--fra-aar", "--from-year", dest="fra_aar", type=int, default=FIRST_GRID_YEAR)
+    hi.add_argument("--til-aar", "--to-year", dest="til_aar", type=int, default=dt.date.today().year - 1)
+    hi.add_argument("--ud", default=HISTORY_CSV, help=f"CSV file (default {HISTORY_CSV})")
     a = ap.parse_args(argv)
+
+    if a.cmd in ("historik", "history"):
+        cfg = load_config(a.config)
+        if cfg is None:
+            print(f"No location configured ({a.config}). Run once: graddage.py opsæt", file=sys.stderr)
+            return 3
+        rows, meta = read_csv(a.ud)
+        if meta.get("cell") and meta["cell"] != cfg["cell"]:
+            print(f"{a.ud} holds cell {meta['cell']}, not {cfg['cell']}; use another file", file=sys.stderr)
+            return 2
+        fetched = 0
+        for y in range(max(a.fra_aar, FIRST_GRID_YEAR), a.til_aar + 1):
+            days = [dt.date(y, 1, 1) + dt.timedelta(days=i) for i in range((dt.date(y + 1, 1, 1) - dt.date(y, 1, 1)).days)]
+            if all(d in rows and rows[d][1] != "none" for d in days):
+                continue
+            try:
+                new = fetch(cfg["cell"], days[0], days[-1])
+            except OSError as e:
+                print(f"{y}: not fetched: {e}", file=sys.stderr)
+                continue
+            rows.update(new)
+            fetched += len(new)
+        write_csv(a.ud, cfg["cell"], rows)
+        years = sorted({d.year for d in rows})
+        print(f"{fetched} days fetched for {cfg['cell']} into {a.ud}; years {years[0]}-{years[-1]}" if years
+              else f"nothing in {a.ud}")
+        return 0
 
     if a.cmd in ("prognose", "forecast"):
         cfg = load_config(a.config)

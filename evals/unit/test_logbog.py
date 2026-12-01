@@ -535,3 +535,90 @@ class Checklist(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Varme(Base):
+    """Heat demand per degree day: 10 kg/day base load plus 2 kg per degree day (fictional)."""
+
+    ROWS = [
+        "| 2025-01-01 | 00:00 | | | | | | | 40 | | | D | |",
+        "| 2025-01-04 | 00:00 | | | | | | | 36 | | | D | |",
+        "| 2025-01-07 | 00:00 | | | | | | | 30 | | | D | |",
+        "| 2025-01-10 | 00:00 | | | | | | | 22 | | | D | |",
+        "| 2025-01-13 | 00:00 | | | | | | | 12 | | | D | |",
+    ]
+    CONSTANTS = ["| Calorific value (kWh/kg) | 5 | 2025-01-01 | P |",
+                 "| Efficiency low (%) | 80 | 2025-01-01 | O |",
+                 "| Efficiency high (%) | 90 | 2025-01-01 | O |",
+                 "| Normal year degree days | 3000 | 2025-01-01 | O |",
+                 "| Design heat loss (kW) | 6.4 | 2025-01-01 | T |"]
+    level_text = Series.level_text
+
+    def varme(self, constants=True, min_spread=None):
+        text = self.level_text(self.ROWS)
+        if constants:
+            lines = text.splitlines()
+            i = lines.index("## Constants")
+            j = i + 1
+            while not lines[j].startswith("|"):
+                j += 1
+            while j < len(lines) and lines[j].startswith("|"):
+                j += 1
+            text = "\n".join(lines[:j] + self.CONSTANTS + lines[j:]) + "\n"
+        dd = self.tmp / "graddage.csv"
+        dd.write_text("date,degree_days,qc_status\n" + "".join(
+            f"2025-01-{d:02d},{5 * (1 + (d - 1) // 3)},manual\n" for d in range(1, 13)), encoding="utf-8")
+        extra = ["--min-spredning", str(min_spread)] if min_spread is not None else []
+        return run("varme", "--graddage", str(dd), *extra, text=text, tmp=self.tmp)
+
+    def test_base_load_split(self):
+        code, res = self.varme()
+        self.assertEqual(code, 0)
+        self.assertEqual((res["split"]["kg_per_degree_day"], res["split"]["base_kg_per_day"]), (2, 10))
+        self.assertEqual(res["used"]["kg_per_degree_day"], 2)
+        self.assertEqual(res["fuel_kwh_per_degree_day"], 10)
+        self.assertEqual(res["heat_kwh_per_degree_day"], [8, 9])
+        self.assertEqual(res["heat_loss_coefficient_w_per_k"], [333.33, 375])
+        self.assertEqual(res["normal_year"]["heat_kwh"], [24000, 27000])
+
+    def test_design_heat_loss_comparison(self):
+        _, res = self.varme()
+        design = next(t for t in res["theoretical"] if t["source"].startswith("design"))
+        self.assertEqual((design["heat_loss_coefficient_w_per_k"], design["kwh_per_degree_day"]), (200, 4.8))
+        self.assertEqual(design["actual_over_theoretical"], [1.67, 1.88])
+
+    def test_narrow_weather_keeps_total(self):
+        _, res = self.varme(min_spread=20)
+        self.assertIn("verdict", res["split"])
+        self.assertTrue(res["used"]["basis"].startswith("total"))
+
+    def test_defaults_without_constants(self):
+        _, res = self.varme(constants=False)
+        self.assertEqual(res["calorific_value_kwh_per_kg"], 4.6)
+        self.assertIsNone(res["heat_kwh_per_degree_day"])
+        self.assertIn("efficiency_note", res)
+
+    def test_owner_base_load_when_steps_cannot_split(self):
+        self.CONSTANTS = Varme.CONSTANTS + ["| Base load (kg/week) | 70 | 2025-01-01 | O |"]
+        _, res = self.varme(min_spread=20)
+        self.assertEqual(res["used"]["kg_per_degree_day"], 2)
+        self.assertIn("Base load", res["used"]["basis"])
+
+    def test_normal_year_from_history(self):
+        self.CONSTANTS = [r for r in Varme.CONSTANTS if not r.startswith("| Normal year")]
+        hist = self.tmp / "historik.csv"
+        import datetime as _dt
+        lines = ["date,degree_days,qc_status"]
+        for y, v in ((2023, 8.0), (2024, 9.0)):
+            d = _dt.date(y, 1, 1)
+            while d.year == y:
+                lines.append(f"{d},{v},manual")
+                d += _dt.timedelta(days=1)
+        lines.append("2025-01-01,5,manual")  # incomplete year, left out
+        hist.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        _, res = self.varme()
+        code, res = run("varme", "--graddage", str(self.tmp / "graddage.csv"), "--graddage-historik", str(hist),
+                        text=(self.tmp / "logbook.md").read_text(encoding="utf-8"), tmp=self.tmp)
+        self.assertEqual(code, 0)
+        self.assertEqual(res["normal_year"]["degree_days"], round((365 * 8 + 366 * 9) / 2, 2))
+        self.assertIn("2 whole years 2023-2024", res["normal_year"]["basis"])

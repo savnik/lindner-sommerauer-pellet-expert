@@ -32,6 +32,8 @@ request and the internet address it comes from, as with any website. The
 values are saved in a local CSV. To stop, delete the two files; nothing is
 fetched without them. Once set up, the `dashboard` skill fetches the
 missing days each time you invoke it, sending the same square id and dates.
+`graddage.py historik` fetches whole past years the same way, into its own
+local CSV, for a normal year.
 
 Degree-day forecast. DMI's open data has no 15-day forecast, so the optional
 `graddage.py prognose` fetches the daily mean temperature for the next 15 days
