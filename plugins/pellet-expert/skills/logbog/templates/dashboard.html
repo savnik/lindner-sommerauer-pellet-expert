@@ -357,6 +357,21 @@ drawCharts();
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawCharts, 150); });
 
 /* ---------- vedligehold ---------- */
+/* Danske navne til planens opgaver efter id; manualens tyske navn står i tooltip. Ukendte id'er vises som i logbogen. */
+const TASK_DA = {
+  SICHT: "Ugentlig visuel kontrol af anlæg og pillelager",
+  ASCHE: "Tøm askeskuffen, nulstil tælleren",
+  BRENNRAUM: "Rens og kontrollér brændkammeret",
+  PUTZMECH: "Rens og kontrollér rensemekanismen",
+  SAUGZUG: "Rens og kontrollér røgsugeren",
+  WT: "Rens og kontrollér varmeveksleren",
+  ZAHNRAD: "Kontrollér tandhjulene, smør efter behov",
+  RAUCHROHR: "Kontrollér røgrøret",
+  "TRVB-MON": "Månedlige kontroller (TRVB, 12 punkter)",
+  WARTUNG: "Service ved en fagkyndig person",
+  LAMBDA: "Kontrollér lambdasonden",
+};
+const taskName = t => TASK_DA[t.id] ? `<span title="${esc(t.task)}">${esc(TASK_DA[t.id])}</span>` : esc(t.task);
 const LBL = {overdue:["Forfalden","overdue"], ok:["OK","ok"], "no record":["Ikke registreret","norec"], "no interval":["Intet interval i dokumenterne","noint"]};
 const IV = v => v === "Aschenlade setting" ? "Aschenlade-tæller" : String(v).replace(/\b1 mo\b/g, "1 md.").replace(/(\d+) mo\b/g, "$1 mdr.").replace(/\b1 w\b/g, "1 uge").replace(/(\d+) w\b/g, "$1 uger").replace(/ h\b/g, " t").replace(" | ", " eller ");
 document.getElementById("svc").innerHTML = "<table><thead><tr><th>Opgave</th><th>Status</th><th>Interval</th><th>Sidst</th><th>Næste</th></tr></thead><tbody>" +
@@ -365,7 +380,7 @@ document.getElementById("svc").innerHTML = "<table><thead><tr><th>Opgave</th><th
     let nx = "–";
     if (t.due_date) nx = `${dDate(t.due_date)} (${t.days_left < 0 ? n(-t.days_left) + " dage over" : "om " + n(t.days_left) + " dage"})`;
     if (t.hours_to_message != null) nx = `besked om ${n(t.hours_to_message)} t · F20 om ${n(t.hours_to_F20)} t (tæller ${n(t.counter_value_h)} t, aflæst ${dDate(t.counter_read_on)})`;
-    return `<tr><td>${esc(t.task)}</td><td class="st ${c}">${lab}</td><td>${esc(IV(t.interval))}</td><td>${t.last_done ? dDate(t.last_done) : "–"}</td><td>${nx}</td></tr>`;
+    return `<tr><td>${taskName(t)}</td><td class="st ${c}">${lab}</td><td>${esc(IV(t.interval))}</td><td>${t.last_done ? dDate(t.last_done) : "–"}</td><td>${nx}</td></tr>`;
   }).join("") + "</tbody></table>";
 
 /* ---------- fejl ---------- */
