@@ -57,6 +57,7 @@ class Dashboard(unittest.TestCase):
         for note in ("ash emptied", "counter not read before the reset", str(FIXTURE.parent)):
             self.assertNotIn(note, html)
         self.assertIn("Den officielle manual og en autoriseret tekniker går forud.", html)
+        self.assertIn('RAUCHROHR: "Kontrollér røgrøret"', html)
         self.assertNotIn("http://", html)
         self.assertNotIn("https://", html)
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard: the service plan's tasks are shown in Danish, looked up by task
+  id; the manual's German name is kept as a tooltip, and an unknown id is
+  shown as the logbook has it. The logbook itself is unchanged.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
