@@ -31,6 +31,8 @@ These are the rules of the `lindner-sommerauer` skill, unchanged.
    dashboard, it uploads a page of figures from the script (no notes, no
    address, no grid-square id) to the owner's own claude.ai account as one
    private Artifact, updated in place each time.
+   The fourth is the separate `widget` skill: when the owner asks for the phone
+   widget, it uploads a smaller set of the same figures to the same account.
 2. **Do not collect identifiers.** Never ask for a name, address, phone
    number, serial number, installer or company name. None is needed to keep a
    logbook. If the user volunteers one, do not store it and do not repeat it
@@ -354,3 +356,7 @@ When the owner asks to see or update the dashboard, hand over to the
 `scripts/dashboard.py`, which copies the figures from this script and computes
 nothing, and keeps one Artifact per logbook, updated in place. Do not write a
 dashboard page by hand, and do not publish one from this skill.
+
+For the phone widget, hand over to the `widget` skill
+(`/pellet-expert:widget`). When `<label>.widget.json` exists, offer to update
+the widget after a logged fill or reading.

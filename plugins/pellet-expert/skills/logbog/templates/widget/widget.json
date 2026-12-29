@@ -1,0 +1,23 @@
+{
+  "name": "Pillefyr",
+  "prompt": "a phone widget for my pellet heater with the most important information, part of the plugin",
+  "look": {
+    "level": 3,
+    "style": "Falling store",
+    "idea": "When to fill the pellet store next",
+    "hero": "The next fill date beside a store that empties",
+    "verdict": "Days to the next fill",
+    "archetype": "level",
+    "palette": "pale green gray, pellet brown",
+    "type": "rounded, date 34"
+  },
+  "hosts": [],
+  "location": false,
+  "settings": [],
+  "connector": null,
+  "feed": true,
+  "updates": [
+    {"kind": "chat", "origin": "inferred"},
+    {"kind": "clock", "origin": "inferred", "every": 1440}
+  ]
+}
