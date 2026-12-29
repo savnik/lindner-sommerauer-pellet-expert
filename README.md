@@ -63,6 +63,15 @@ With degree days set up, it can also use a 15-day weather forecast
 (Open-Meteo, after your yes) to date the next fill by the weather; measured
 data is drawn solid and forecasts hatched.
 
+## Phone widget
+
+Type `/pellet-expert:widget` for an iPhone or iPad widget with the next fill
+date, sacks left, consumption, the ash drawer, overdue service tasks and the
+latest fault. It is one private Artifact in your own claude.ai account, with
+its link saved in `pellet-installations/logbog/<label>.widget.json`. The phone
+cannot read your logbook: run the command again after new readings. It needs
+iOS 26.4 or later and the Claude app. There is no Android version.
+
 ## Status: beta
 
 Version 0.1.0 is the first public release and an early beta. The references cover the SL-P 8/12/15/25

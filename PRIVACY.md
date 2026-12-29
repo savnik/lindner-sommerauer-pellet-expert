@@ -1,8 +1,8 @@
 # Privacy policy
 
 Applies to the `pellet-expert` plugin and its `lindner-sommerauer`, `logbog`,
-`dashboard` and `feedback` skills.
-Last updated 2026-12-01 (degree-day forecast added).
+`dashboard`, `widget` and `feedback` skills.
+Last updated 2026-12-29 (phone widget added).
 
 ## What the plugin collects
 
@@ -14,7 +14,7 @@ skill calls it to compute figures, reads only the logbook file (and, if you
 use degree days, the local degree-day file) it is given, writes nothing, uses
 no network and sends nothing.
 
-There are four ways anything leaves your machine.
+There are five ways anything leaves your machine.
 
 Degree days. The optional script `skills/logbog/scripts/graddage.py` fetches
 daily heating degree days from the Danish Meteorological Institute's open
@@ -55,7 +55,18 @@ is updated each time instead of a new one being made. The page is stored by
 Anthropic under the terms of your Claude account, like any Artifact. To stop,
 delete the Artifact in claude.ai and the link file.
 
-The fourth is the `feedback` skill, which you
+Phone widget. The `widget` skill, when you invoke it, publishes a small set of
+figures from the logbook script (`skills/logbog/scripts/widget.py`) as another
+private Artifact in your own claude.ai account, which the Claude app on your
+phone shows as a widget. It holds the store level and its forecast, dates,
+consumption, the ash counter, short task names, the latest fault code and the
+link to your dashboard; no notes, no installation record, no address, no
+grid-square id and no file paths. On the Lock Screen it can be read while the
+phone is locked. Its link is saved in
+`pellet-installations/logbog/<label>.widget.json`. To stop, delete the
+Artifact and the link file, and remove the widget from the phone.
+
+The fifth is the `feedback` skill, which you
 invoke to report a problem with the plugin. It drafts a public GitHub issue,
 shows you the complete text, and posts it only when you say yes, from your own
 GitHub account. It is instructed to leave out names, addresses, serial numbers,

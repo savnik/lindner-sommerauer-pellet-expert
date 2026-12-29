@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `widget` skill (`/pellet-expert:widget`): an iPhone and iPad widget with the
+  next fill date, sacks left, kg per day, when the store is empty, the ash
+  drawer, service tasks and the latest fault. One private Artifact per
+  logbook, link saved in `pellet-installations/logbog/<label>.widget.json`;
+  later runs send only new figures.
+- `scripts/widget.py`: writes the widget's `data.json` from the dashboard's
+  rows, copying figures and computing none.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
